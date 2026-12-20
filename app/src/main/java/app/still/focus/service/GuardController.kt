@@ -106,6 +106,8 @@ object GuardController {
         }
     }
 
+    fun isAccessibilityConnected(): Boolean = accessibilityRef != null
+
     fun attachAccessibility(service: StillAccessibilityService?) {
         accessibilityRef = service
         if (service != null) {
@@ -376,6 +378,21 @@ object GuardController {
             )
         } else {
             launchFallback()
+        }
+
+        // Secondary verification: 650ms later, ensure the blocked app actually left the screen!
+        if (reason == BlockReason.LIMIT_REACHED) {
+            handler.postDelayed({
+                val visible = accessibilityRef?.getVisibleAppPackages() ?: emptySet()
+                if (targetPackage in visible && !OverlayBlocker.isShowing()) {
+                    accessibilityRef?.performHomeAction()
+                    if (android.provider.Settings.canDrawOverlays(ctx)) {
+                        OverlayBlocker.showFullBlocker(ctx, targetPackage, targetAppName, reason) { launchFallback() }
+                    } else {
+                        launchFallback()
+                    }
+                }
+            }, 650L)
         }
     }
 

@@ -5,8 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import androidx.core.content.ContextCompat
 import app.still.focus.data.AppRepository
 import app.still.focus.data.BlockReason
 import app.still.focus.util.PermissionHelper
@@ -26,10 +29,13 @@ class StillAccessibilityService : AccessibilityService() {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                Intent.ACTION_SCREEN_OFF -> GuardController.onScreenOff(context)
-                Intent.ACTION_SCREEN_ON,
-                Intent.ACTION_USER_PRESENT -> GuardController.onScreenOn(context)
+            try {
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF -> GuardController.onScreenOff(context)
+                    Intent.ACTION_SCREEN_ON,
+                    Intent.ACTION_USER_PRESENT -> GuardController.onScreenOn(context)
+                }
+            } catch (_: Throwable) {
             }
         }
     }
@@ -58,65 +64,57 @@ class StillAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        if (!receiverRegistered) {
-            val filter = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_USER_PRESENT)
-            }
-            registerReceiver(screenReceiver, filter)
-            receiverRegistered = true
-        }
+        // CRITICAL: Attach FIRST before any optional setup so the guard & watchdog ALWAYS start!
         GuardController.onPassTickListener = { pkg, rem ->
-            GuardMonitorService.updatePassNotification(this, pkg, rem)
+            runCatching { GuardMonitorService.updatePassNotification(this, pkg, rem) }
         }
         GuardController.attachAccessibility(this)
-        GuardMonitorService.maybePostOneTimeReadyNotice(this)
+
+        // Android 14 (API 34) requires explicit RECEIVER_NOT_EXPORTED flag to avoid SecurityException!
+        if (!receiverRegistered) {
+            runCatching {
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                }
+                ContextCompat.registerReceiver(
+                    this,
+                    screenReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                receiverRegistered = true
+            }
+        }
+
+        runCatching { GuardMonitorService.maybePostOneTimeReadyNotice(this) }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        event ?: return
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg in ignorePackages) return
-
-        // Always keep Screen/IME noise out of session tracking
-        val eventType = event.eventType
-
-        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            val className = event.className?.toString() ?: ""
-
-            // Ignore our own LockActivity and main app UI from triggering self-blocks
-            if (pkg == packageName) {
-                lastReportedPackage = pkg
-                GuardController.onForegroundPackageChanged(this, pkg)
-                return
+        try {
+            event ?: return
+            // Ensure GuardController always holds a live reference to this service
+            if (!GuardController.isAccessibilityConnected()) {
+                GuardController.attachAccessibility(this)
             }
 
-            // Anti-tamper check for Settings & package installer
-            if (pkg in settingsPackages) {
-                val tamperReason = checkTamperAttempt(pkg, className)
-                if (tamperReason != null) {
-                    GuardController.enforceBlock(
-                        context = this,
-                        targetPackage = pkg,
-                        targetAppName = "Still Shield",
-                        reason = tamperReason,
-                        incrementAttempt = false
-                    )
+            val pkg = event.packageName?.toString() ?: return
+            if (pkg in ignorePackages) return
+
+            val eventType = event.eventType
+
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                val className = event.className?.toString() ?: ""
+
+                if (pkg == packageName) {
+                    lastReportedPackage = pkg
+                    GuardController.onForegroundPackageChanged(this, pkg)
                     return
                 }
-            }
 
-            // ALWAYS forward to GuardController (never let stale lastReportedPackage skip blocking!)
-            lastReportedPackage = pkg
-            GuardController.onForegroundPackageChanged(this, pkg)
-        } else if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
-            eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-        ) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (pkg in settingsPackages) {
-                if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                    val tamperReason = checkTamperAttempt(pkg, event.className?.toString() ?: "")
+                if (pkg in settingsPackages) {
+                    val tamperReason = checkTamperAttempt(pkg, className)
                     if (tamperReason != null) {
                         GuardController.enforceBlock(
                             context = this,
@@ -128,20 +126,43 @@ class StillAccessibilityService : AccessibilityService() {
                         return
                     }
                 }
-            } else if (pkg != packageName && (now - lastContentCheckElapsed) > 350L) {
-                // Fast check for guarded/locked apps even if no window state change fired
-                lastContentCheckElapsed = now
-                GuardController.onGuardedContentEvent(this, pkg)
+
+                lastReportedPackage = pkg
+                GuardController.onForegroundPackageChanged(this, pkg)
+            } else if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+            ) {
+                val now = SystemClock.elapsedRealtime()
+                if (pkg in settingsPackages) {
+                    if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                        val tamperReason = checkTamperAttempt(pkg, event.className?.toString() ?: "")
+                        if (tamperReason != null) {
+                            GuardController.enforceBlock(
+                                context = this,
+                                targetPackage = pkg,
+                                targetAppName = "Still Shield",
+                                reason = tamperReason,
+                                incrementAttempt = false
+                            )
+                            return
+                        }
+                    }
+                } else if (pkg != packageName && (now - lastContentCheckElapsed) > 300L) {
+                    lastContentCheckElapsed = now
+                    GuardController.onGuardedContentEvent(this, pkg)
+                }
             }
+        } catch (_: Throwable) {
+            // Never allow any transient OS Accessibility quirk to tear down the guard service
         }
     }
 
     override fun onInterrupt() {
-        GuardController.commitAndClearSession(this)
+        runCatching { GuardController.commitAndClearSession(this) }
     }
 
     override fun onDestroy() {
-        GuardController.commitAndClearSession(this)
+        runCatching { GuardController.commitAndClearSession(this) }
         GuardController.onPassTickListener = null
         GuardController.attachAccessibility(null)
         if (receiverRegistered) {
@@ -159,10 +180,6 @@ class StillAccessibilityService : AccessibilityService() {
         lastReportedPackage = null
     }
 
-    /**
-     * Returns all visible application packages across fullscreen, split-screen,
-     * pop-up view, and Picture-in-Picture windows.
-     */
     fun getVisibleAppPackages(): Set<String> {
         val result = linkedSetOf<String>()
         try {
@@ -170,13 +187,13 @@ class StillAccessibilityService : AccessibilityService() {
             if (!activePkg.isNullOrBlank() && activePkg !in ignorePackages) {
                 result.add(activePkg)
             }
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
 
         try {
             val winList = windows
             if (winList != null) {
                 for (w in winList) {
-                    if (w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
                         val pkg = w.root?.packageName?.toString()
                         if (!pkg.isNullOrBlank() && pkg !in ignorePackages) {
                             result.add(pkg)
@@ -184,7 +201,7 @@ class StillAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
         return result
     }
 
@@ -192,14 +209,12 @@ class StillAccessibilityService : AccessibilityService() {
         val repo = AppRepository.get(this)
         val state = repo.getShieldState()
 
-        // Never block Settings during initial setup or during a legitimate post-cool-off unlock window
         if (!state.isProtectionLocked) return null
         if (!state.onboardingDone && !PermissionHelper.allCoreGuardsReady(this)) return null
         if (!repo.isShieldActivelyGuarding()) return null
 
         val lowerClass = className.lowercase()
 
-        // 1. Date & Time settings protection
         if (state.blockDateTime && (
                 lowerClass.contains("datetime") ||
                     lowerClass.contains("dateandtime") ||
@@ -213,20 +228,17 @@ class StillAccessibilityService : AccessibilityService() {
 
         if (!state.blockSettings) return null
 
-        // Collect bounded window text snapshot (fast & safe against deep hierarchies)
         val root = rootInActiveWindow ?: return null
         val textBag = StringBuilder(512)
         try {
-            collectText(root, textBag, 0, 55)
+            collectText(root, textBag, 0)
         } finally {
-            // Note: on API 33+ recycle() is a no-op; safe to guard
             @Suppress("DEPRECATION")
             runCatching { root.recycle() }
         }
         val text = textBag.toString().lowercase()
         if (text.isBlank()) return null
 
-        // 2. Date & Time fallback by screen title (for Android 13/14/Samsung Settings)
         if (state.blockDateTime &&
             (text.contains("set time automatically") ||
                 text.contains("automatic date & time") ||
@@ -251,14 +263,12 @@ class StillAccessibilityService : AccessibilityService() {
 
         if (!mentionsStill) return null
 
-        // 3. Package installer uninstall dialog
         if (pkg.contains("packageinstaller") &&
             (text.contains("uninstall") || text.contains("delete") || text.contains("remove"))
         ) {
             return BlockReason.TAMPER_APP_INFO
         }
 
-        // 4. Device Admin deactivation screen
         if (lowerClass.contains("deviceadmin") ||
             (text.contains("device admin") && text.contains("deactivate")) ||
             (text.contains("still") && text.contains("deactivate this device admin"))
@@ -266,7 +276,6 @@ class StillAccessibilityService : AccessibilityService() {
             return BlockReason.TAMPER_DEVICE_ADMIN
         }
 
-        // 5. Accessibility disable toggle for Still
         if (lowerClass.contains("accessibility") ||
             (text.contains("use still") && (text.contains("stop") || text.contains("turn off") || text.contains("shortcut"))) ||
             (text.contains("still guard") && text.contains("accessibility"))
@@ -274,7 +283,6 @@ class StillAccessibilityService : AccessibilityService() {
             return BlockReason.TAMPER_ACCESSIBILITY
         }
 
-        // 6. Still's App Info / Force Stop / Storage clear / Uninstall screen
         if ((text.contains("app info") || lowerClass.contains("installedappdetails") || lowerClass.contains("spaactivity")) &&
             (text.contains("uninstall") || text.contains("force stop") || text.contains("clear storage") || text.contains("clear data"))
         ) {
@@ -287,8 +295,7 @@ class StillAccessibilityService : AccessibilityService() {
     private fun collectText(
         node: AccessibilityNodeInfo?,
         out: StringBuilder,
-        depth: Int,
-        maxNodes: Int
+        depth: Int
     ) {
         if (node == null || depth > 7 || out.length > 1800) return
         val t = node.text
@@ -304,7 +311,7 @@ class StillAccessibilityService : AccessibilityService() {
             if (out.length > 1800) break
             val child = node.getChild(i) ?: continue
             try {
-                collectText(child, out, depth + 1, maxNodes)
+                collectText(child, out, depth + 1)
             } finally {
                 @Suppress("DEPRECATION")
                 runCatching { child.recycle() }

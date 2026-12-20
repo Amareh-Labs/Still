@@ -74,7 +74,6 @@ object OverlayBlocker {
                 dismissInternal()
 
                 val themedCtx = ContextThemeWrapper(ctx, R.style.Theme_Still_Lock)
-                val b = ActivityLockBinding.inflate(LayoutInflater.from(themedCtx))
                 val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
                 val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -93,9 +92,21 @@ object OverlayBlocker {
                     PixelFormat.OPAQUE
                 )
 
-                // Back button cleanly dismisses to Home instead of revealing the locked app
-                b.root.isFocusableInTouchMode = true
-                b.root.setOnKeyListener { _, keyCode, event ->
+                activeReason = reason
+                activePackage = targetPackage
+                awaitingPassConfirm = false
+                windowManager = wm
+
+                val inflated = runCatching {
+                    val b = ActivityLockBinding.inflate(LayoutInflater.from(themedCtx))
+                    binding = b
+                    bindContent(ctx, b, targetPackage, targetAppName, reason)
+                    b.root
+                }.getOrNull()
+
+                val rootView: View = inflated ?: buildEmergencyFallbackView(ctx, targetAppName, reason)
+                rootView.isFocusableInTouchMode = true
+                rootView.setOnKeyListener { _, keyCode, event ->
                     if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
                         dismiss()
                         GuardController.goHome(ctx)
@@ -105,19 +116,13 @@ object OverlayBlocker {
                     }
                 }
 
-                activeReason = reason
-                activePackage = targetPackage
-                awaitingPassConfirm = false
-                binding = b
-                overlayView = b.root
-                windowManager = wm
-
-                bindContent(ctx, b, targetPackage, targetAppName, reason)
-
-                wm.addView(b.root, params)
-                b.root.requestFocus()
-                mainHandler.removeCallbacks(tickRunnable)
-                mainHandler.post(tickRunnable)
+                overlayView = rootView
+                wm.addView(rootView, params)
+                rootView.requestFocus()
+                if (inflated != null) {
+                    mainHandler.removeCallbacks(tickRunnable)
+                    mainHandler.post(tickRunnable)
+                }
             } catch (_: Exception) {
                 dismissInternal()
                 onFailed()
@@ -281,6 +286,54 @@ object OverlayBlocker {
             repo.clock.getMsUntilNextReset()
         }
         b.txtCountdownValue.text = TimeFormat.msLongCountdown(ms)
+    }
+
+    private fun buildEmergencyFallbackView(
+        ctx: Context,
+        targetName: String,
+        reason: BlockReason
+    ): View {
+        val dp = ctx.resources.displayMetrics.density
+        val title = if (reason == BlockReason.LIMIT_REACHED) "Daily limit reached" else "Uninstall locked"
+        val body = if (reason == BlockReason.LIMIT_REACHED) {
+            "You've reached your daily limit for $targetName. You need to wait until tomorrow to open it again."
+        } else {
+            "You've protected Still until tomorrow. You need to wait until tomorrow to uninstall or disable it."
+        }
+        return android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setBackgroundColor(android.graphics.Color.parseColor("#181715"))
+            setPadding((28 * dp).toInt(), (40 * dp).toInt(), (28 * dp).toInt(), (40 * dp).toInt())
+
+            addView(android.widget.TextView(ctx).apply {
+                text = title
+                setTextColor(android.graphics.Color.parseColor("#F4EFE6"))
+                textSize = 26f
+                gravity = android.view.Gravity.CENTER
+                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
+            })
+            addView(android.widget.TextView(ctx).apply {
+                text = body
+                setTextColor(android.graphics.Color.parseColor("#A49D93"))
+                textSize = 15f
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, (12 * dp).toInt(), 0, (28 * dp).toInt())
+            })
+            addView(android.widget.TextView(ctx).apply {
+                text = "Close"
+                setTextColor(android.graphics.Color.parseColor("#181715"))
+                setBackgroundColor(android.graphics.Color.parseColor("#F4EFE6"))
+                textSize = 15f
+                gravity = android.view.Gravity.CENTER
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setPadding((48 * dp).toInt(), (14 * dp).toInt(), (48 * dp).toInt(), (14 * dp).toInt())
+                setOnClickListener {
+                    dismiss()
+                    GuardController.goHome(ctx)
+                }
+            })
+        }
     }
 
     fun dismiss() {

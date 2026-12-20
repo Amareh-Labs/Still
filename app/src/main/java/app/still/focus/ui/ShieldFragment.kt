@@ -105,6 +105,17 @@ class ShieldFragment : Fragment() {
         b.themeLight.setOnClickListener { setThemeMode(AppCompatDelegate.MODE_NIGHT_NO) }
         b.themeDark.setOnClickListener { setThemeMode(AppCompatDelegate.MODE_NIGHT_YES) }
 
+        b.btnTestLock.setOnClickListener {
+            val ctx = requireContext()
+            app.still.focus.service.GuardController.enforceBlock(
+                context = ctx,
+                targetPackage = ctx.packageName,
+                targetAppName = "Test preview",
+                reason = app.still.focus.data.BlockReason.TAMPER_APP_INFO,
+                incrementAttempt = false
+            )
+        }
+
         b.btnCoolOff.setOnClickListener {
             val ctx = requireContext()
             val repo = AppRepository.get(ctx)
@@ -152,8 +163,10 @@ class ShieldFragment : Fragment() {
         val repo = AppRepository.get(ctx)
         val state = repo.getShieldState()
 
-        // Hero status
+        // Hero status — verify BOTH Settings toggle AND live Accessibility binding!
         val ready = PermissionHelper.coreGuardsCount(ctx)
+        val accOn = PermissionHelper.hasAccessibility(ctx)
+        val accLive = app.still.focus.service.GuardController.isAccessibilityConnected()
         when {
             state.isUnlockedWindow -> {
                 b.iconShieldWrap.setBackgroundResource(R.drawable.bg_pill_pass)
@@ -161,7 +174,13 @@ class ShieldFragment : Fragment() {
                 b.txtShieldHeroTitle.text = "Unlock window open"
                 b.txtShieldHeroSub.text = "Edit protections or uninstall before time expires."
             }
-            ready == 4 -> {
+            accOn && !accLive -> {
+                b.iconShieldWrap.setBackgroundResource(R.drawable.bg_pill_lock)
+                b.imgShieldHero.setColorFilter(ContextCompat.getColor(ctx, R.color.lock))
+                b.txtShieldHeroTitle.text = "Guard needs restart"
+                b.txtShieldHeroSub.text = "Tap App Guard Service below, toggle OFF then back ON."
+            }
+            ready == 4 && accLive -> {
                 b.iconShieldWrap.setBackgroundResource(R.drawable.bg_pill_sage)
                 b.imgShieldHero.setColorFilter(ContextCompat.getColor(ctx, R.color.accent))
                 b.txtShieldHeroTitle.text = "All 4 guards active"
@@ -247,6 +266,8 @@ class ShieldFragment : Fragment() {
             val onClick: () -> Unit
         )
 
+        val accSetting = PermissionHelper.hasAccessibility(ctx)
+        val accLive = app.still.focus.service.GuardController.isAccessibilityConnected()
         val guards = listOf(
             GuardItem(
                 title = "Usage Access",
@@ -256,8 +277,12 @@ class ShieldFragment : Fragment() {
             ),
             GuardItem(
                 title = "App Guard Service",
-                desc = "Enforces lockouts and blocks tampering in Settings.",
-                active = PermissionHelper.hasAccessibility(ctx),
+                desc = if (accSetting && !accLive) {
+                    "Service paused by Android. Toggle OFF then ON in Settings."
+                } else {
+                    "Enforces lockouts and blocks tampering in Settings."
+                },
+                active = accSetting && accLive,
                 onClick = { PermissionHelper.openAccessibilitySettings(ctx) }
             ),
             GuardItem(

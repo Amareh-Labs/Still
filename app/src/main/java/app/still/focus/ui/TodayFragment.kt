@@ -98,8 +98,10 @@ class TodayFragment : Fragment() {
         b.txtDateSubtitle.text = dateFormat.format(Date()).uppercase(Locale.US)
         b.bannerTamper.visibility = if (state.tamperWarning) View.VISIBLE else View.GONE
 
-        // Shield pill
+        // Shield pill — verify BOTH system toggle AND live Accessibility connection!
         val readyCount = PermissionHelper.coreGuardsCount(ctx)
+        val hasAccSetting = PermissionHelper.hasAccessibility(ctx)
+        val accLive = app.still.focus.service.GuardController.isAccessibilityConnected()
         val dotDrawable = (b.dotShieldStatus.background?.mutate() as? GradientDrawable)
         when {
             state.isUnlockedWindow -> {
@@ -108,7 +110,13 @@ class TodayFragment : Fragment() {
                 b.txtShieldStatusPill.text = "Unlocked"
                 b.txtShieldStatusPill.setTextColor(ContextCompat.getColor(ctx, R.color.pass))
             }
-            readyCount == 4 -> {
+            hasAccSetting && !accLive -> {
+                b.pillShieldStatus.setBackgroundResource(R.drawable.bg_pill_lock)
+                dotDrawable?.setColor(ContextCompat.getColor(ctx, R.color.lock))
+                b.txtShieldStatusPill.text = "Restart guard"
+                b.txtShieldStatusPill.setTextColor(ContextCompat.getColor(ctx, R.color.lock))
+            }
+            readyCount == 4 && accLive -> {
                 b.pillShieldStatus.setBackgroundResource(R.drawable.bg_pill_sage)
                 dotDrawable?.setColor(ContextCompat.getColor(ctx, R.color.accent))
                 b.txtShieldStatusPill.text = "Shield active"
@@ -122,8 +130,13 @@ class TodayFragment : Fragment() {
             }
         }
 
-        // Setup prompt card if missing any core guard
-        if (readyCount < 4) {
+        // Setup prompt card if missing any core guard OR Accessibility stopped running
+        if (hasAccSetting && !accLive) {
+            b.cardSetupPrompt.visibility = View.VISIBLE
+            b.txtSetupPromptTitle.text = "Reconnect App Guard Service"
+            b.txtSetupPromptSub.text =
+                "Android paused the guard service. Toggle Still Guard OFF and back ON in Accessibility Settings."
+        } else if (readyCount < 4) {
             b.cardSetupPrompt.visibility = View.VISIBLE
             b.txtSetupPromptTitle.text = "Finish shield setup ($readyCount of 4)"
             val missing = 4 - readyCount

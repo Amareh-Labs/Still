@@ -419,9 +419,10 @@ class AppRepository(private val context: Context) {
                 }
             }
             // Count the live currently-open foreground session (capped safely at 2h)
-            if (lastActivePkg != null && lastActiveStart > 0L && endMs > lastActiveStart) {
+            val activePkg = lastActivePkg
+            if (activePkg != null && lastActiveStart > 0L && endMs > lastActiveStart) {
                 val tail = (endMs - lastActiveStart).coerceAtMost(2L * 60L * 60L * 1000L)
-                totals[lastActivePkg!!] = (totals[lastActivePkg!!] ?: 0L) + tail
+                totals[activePkg] = (totals[activePkg] ?: 0L) + tail
             }
         } catch (_: Exception) {
             return emptyMap()
