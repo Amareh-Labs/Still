@@ -158,16 +158,20 @@
             android:textSize="14sp" />
     </LinearLayout>
 
-    <!-- Primary grounded close button -->
-    <com.google.android.material.button.MaterialButton
+    <!-- Primary grounded close button (plain TextView avoids OEM Material overlay inflation bugs) -->
+    <TextView
         android:id="@+id/btnCloseLock"
         android:layout_width="match_parent"
         android:layout_height="54dp"
+        android:background="@drawable/bg_night_close_btn"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:letterSpacing="-0.01"
         android:text="Close"
         android:textColor="@color/night_bg"
-        android:textSize="15sp"
-        app:backgroundTint="@color/night_ink"
-        app:cornerRadius="16dp" />
+        android:textSize="15sp" />
 
     <TextView
         android:id="@+id/txtAttemptFooter"

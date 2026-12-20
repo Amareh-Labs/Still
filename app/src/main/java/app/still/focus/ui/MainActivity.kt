@@ -28,6 +28,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
 
         GuardMonitorService.ensureRunning(this)
+        app.still.focus.service.GuardController.attachContext(this)
 
         if (savedInstanceState == null) {
             showTab(R.id.nav_today)

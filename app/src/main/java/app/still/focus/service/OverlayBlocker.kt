@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
@@ -25,10 +26,8 @@ import app.still.focus.util.TimeFormat
  * Full, interactive, calm dark-charcoal blocker rendered directly over any app
  * via TYPE_APPLICATION_OVERLAY.
  *
- * Unlike launching an Activity from the background (which Android 10–14 can delay
- * or suppress behind HOME animations), this overlay ALWAYS renders immediately
- * with the full daily-limit or uninstall-locked message, live countdown,
- * and optional one-time 5-minute emergency pass with a 3-second quiet pause.
+ * If WindowManager fails on any OEM skin, calls [onFailed] so GuardController
+ * immediately falls back to LockActivity — never silently lets the user in.
  */
 object OverlayBlocker {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -50,19 +49,28 @@ object OverlayBlocker {
     }
 
     fun isShowing(): Boolean = overlayView != null
+    fun isShowingFor(pkg: String): Boolean = overlayView != null && activePackage == pkg
 
     fun showFullBlocker(
         context: Context,
         targetPackage: String,
         targetAppName: String,
-        reason: BlockReason
-    ): Boolean {
+        reason: BlockReason,
+        onFailed: () -> Unit
+    ) {
         val ctx = context.applicationContext
-        if (!Settings.canDrawOverlays(ctx)) return false
+        if (!Settings.canDrawOverlays(ctx)) {
+            onFailed()
+            return
+        }
 
         mainHandler.post {
             try {
-                // Tear down previous overlay cleanly if switching targets/reasons
+                // If already showing for this exact target & reason, keep it rock-solid
+                if (overlayView != null && activePackage == targetPackage && activeReason == reason) {
+                    return@post
+                }
+
                 dismissInternal()
 
                 val themedCtx = ContextThemeWrapper(ctx, R.style.Theme_Still_Lock)
@@ -85,6 +93,18 @@ object OverlayBlocker {
                     PixelFormat.OPAQUE
                 )
 
+                // Back button cleanly dismisses to Home instead of revealing the locked app
+                b.root.isFocusableInTouchMode = true
+                b.root.setOnKeyListener { _, keyCode, event ->
+                    if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                        dismiss()
+                        GuardController.goHome(ctx)
+                        true
+                    } else {
+                        false
+                    }
+                }
+
                 activeReason = reason
                 activePackage = targetPackage
                 awaitingPassConfirm = false
@@ -95,13 +115,14 @@ object OverlayBlocker {
                 bindContent(ctx, b, targetPackage, targetAppName, reason)
 
                 wm.addView(b.root, params)
+                b.root.requestFocus()
                 mainHandler.removeCallbacks(tickRunnable)
                 mainHandler.post(tickRunnable)
             } catch (_: Exception) {
                 dismissInternal()
+                onFailed()
             }
         }
-        return true
     }
 
     private fun bindContent(
@@ -159,7 +180,6 @@ object OverlayBlocker {
             b.txtAttemptFooter.visibility = View.VISIBLE
             b.txtAttemptFooter.text = "Attempt #$attempts today"
         } else {
-            // Exact same calm editorial layout & rhythm as the daily-limit-reached message
             b.imgBlockedApp.setImageDrawable(AppIconCache.getIcon(ctx, ctx.packageName))
             val resetLabel = TimeFormat.clockTime(state.resetHour, state.resetMinute)
 
@@ -209,7 +229,6 @@ object OverlayBlocker {
         targetName: String
     ) {
         if (!awaitingPassConfirm) {
-            // Step 1: Gentle 3-second intentional pause inline inside the overlay
             awaitingPassConfirm = true
             b.btnEmergencyPass.isClickable = false
             b.btnEmergencyPass.alpha = 0.65f
@@ -232,7 +251,6 @@ object OverlayBlocker {
             return
         }
 
-        // Step 2: Grant strictly 300 seconds
         val repo = AppRepository.get(ctx)
         val dayKey = repo.clock.getCurrentDayKey()
         val started = repo.clock.startEmergencyPass(dayKey, targetPkg)
@@ -266,7 +284,10 @@ object OverlayBlocker {
     }
 
     fun dismiss() {
-        mainHandler.post { dismissInternal() }
+        mainHandler.post {
+            dismissInternal()
+            GuardController.onBlockerDismissed()
+        }
     }
 
     private fun dismissInternal() {
@@ -279,6 +300,7 @@ object OverlayBlocker {
         overlayView = null
         binding = null
         windowManager = null
+        activePackage = ""
         try {
             wm?.removeViewImmediate(view)
         } catch (_: Exception) {

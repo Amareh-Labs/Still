@@ -373,6 +373,8 @@ class AppRepository(private val context: Context) {
 
         val totals = mutableMapOf<String, Long>()
         val openStarts = mutableMapOf<String, Long>()
+        var lastActivePkg: String? = null
+        var lastActiveStart: Long = 0L
 
         try {
             val events = usm.queryEvents(startMs, endMs) ?: return emptyMap()
@@ -380,24 +382,47 @@ class AppRepository(private val context: Context) {
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
                 val pkg = event.packageName ?: continue
-                if (filterPackages != null && pkg !in filterPackages) continue
                 when (event.eventType) {
                     UsageEvents.Event.ACTIVITY_RESUMED -> {
-                        if (!openStarts.containsKey(pkg)) {
-                            openStarts[pkg] = event.timeStamp
+                        if (filterPackages == null || pkg in filterPackages) {
+                            if (!openStarts.containsKey(pkg)) {
+                                openStarts[pkg] = event.timeStamp
+                            }
+                            lastActivePkg = pkg
+                            lastActiveStart = event.timeStamp
+                        } else {
+                            // Another app came to foreground; clear ongoing pointer
+                            lastActivePkg = null
                         }
                     }
                     UsageEvents.Event.ACTIVITY_PAUSED,
                     UsageEvents.Event.ACTIVITY_STOPPED -> {
+                        if (pkg == lastActivePkg) {
+                            lastActivePkg = null
+                        }
                         val s = openStarts.remove(pkg)
                         if (s != null && event.timeStamp > s) {
                             totals[pkg] = (totals[pkg] ?: 0L) + (event.timeStamp - s)
                         }
                     }
+                    UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                    UsageEvents.Event.KEYGUARD_SHOWN -> {
+                        // Screen turned off; close any open session at screen-off time
+                        lastActivePkg = null
+                        for ((openPkg, s) in openStarts) {
+                            if (event.timeStamp > s) {
+                                totals[openPkg] = (totals[openPkg] ?: 0L) + (event.timeStamp - s)
+                            }
+                        }
+                        openStarts.clear()
+                    }
                 }
             }
-            // Note: don't over-count open events across background kills; cap any open tail cleanly
-            // since our Accessibility session tracker measures the live foreground session accurately.
+            // Count the live currently-open foreground session (capped safely at 2h)
+            if (lastActivePkg != null && lastActiveStart > 0L && endMs > lastActiveStart) {
+                val tail = (endMs - lastActiveStart).coerceAtMost(2L * 60L * 60L * 1000L)
+                totals[lastActivePkg!!] = (totals[lastActivePkg!!] ?: 0L) + tail
+            }
         } catch (_: Exception) {
             return emptyMap()
         }

@@ -21,6 +21,7 @@ import app.still.focus.util.PermissionHelper
 class StillAccessibilityService : AccessibilityService() {
 
     private var lastReportedPackage: String? = null
+    private var lastContentCheckElapsed: Long = 0L
     private var receiverRegistered = false
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -86,10 +87,8 @@ class StillAccessibilityService : AccessibilityService() {
 
             // Ignore our own LockActivity and main app UI from triggering self-blocks
             if (pkg == packageName) {
-                if (lastReportedPackage != pkg) {
-                    lastReportedPackage = pkg
-                    GuardController.onForegroundPackageChanged(this, pkg)
-                }
+                lastReportedPackage = pkg
+                GuardController.onForegroundPackageChanged(this, pkg)
                 return
             }
 
@@ -108,22 +107,31 @@ class StillAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // Forward non-settings app switch to GuardController
-            if (lastReportedPackage != pkg) {
-                lastReportedPackage = pkg
-                GuardController.onForegroundPackageChanged(this, pkg)
-            }
-        } else if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && pkg in settingsPackages) {
-            // Secondary quick check inside Settings sub-screens (e.g. RecyclerView/Compose settings)
-            val tamperReason = checkTamperAttempt(pkg, event.className?.toString() ?: "")
-            if (tamperReason != null) {
-                GuardController.enforceBlock(
-                    context = this,
-                    targetPackage = pkg,
-                    targetAppName = "Still Shield",
-                    reason = tamperReason,
-                    incrementAttempt = false
-                )
+            // ALWAYS forward to GuardController (never let stale lastReportedPackage skip blocking!)
+            lastReportedPackage = pkg
+            GuardController.onForegroundPackageChanged(this, pkg)
+        } else if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        ) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (pkg in settingsPackages) {
+                if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                    val tamperReason = checkTamperAttempt(pkg, event.className?.toString() ?: "")
+                    if (tamperReason != null) {
+                        GuardController.enforceBlock(
+                            context = this,
+                            targetPackage = pkg,
+                            targetAppName = "Still Shield",
+                            reason = tamperReason,
+                            incrementAttempt = false
+                        )
+                        return
+                    }
+                }
+            } else if (pkg != packageName && (now - lastContentCheckElapsed) > 350L) {
+                // Fast check for guarded/locked apps even if no window state change fired
+                lastContentCheckElapsed = now
+                GuardController.onGuardedContentEvent(this, pkg)
             }
         }
     }
@@ -145,6 +153,39 @@ class StillAccessibilityService : AccessibilityService() {
 
     fun performHomeAction(): Boolean {
         return runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }.getOrDefault(false)
+    }
+
+    fun resetLastPackage() {
+        lastReportedPackage = null
+    }
+
+    /**
+     * Returns all visible application packages across fullscreen, split-screen,
+     * pop-up view, and Picture-in-Picture windows.
+     */
+    fun getVisibleAppPackages(): Set<String> {
+        val result = linkedSetOf<String>()
+        try {
+            val activePkg = rootInActiveWindow?.packageName?.toString()
+            if (!activePkg.isNullOrBlank() && activePkg !in ignorePackages) {
+                result.add(activePkg)
+            }
+        } catch (_: Exception) {}
+
+        try {
+            val winList = windows
+            if (winList != null) {
+                for (w in winList) {
+                    if (w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) {
+                        val pkg = w.root?.packageName?.toString()
+                        if (!pkg.isNullOrBlank() && pkg !in ignorePackages) {
+                            result.add(pkg)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return result
     }
 
     private fun checkTamperAttempt(pkg: String, className: String): BlockReason? {

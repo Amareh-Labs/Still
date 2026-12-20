@@ -1,16 +1,20 @@
 package app.still.focus.service
 
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import app.still.focus.data.AppRepository
 import app.still.focus.data.BlockReason
 import app.still.focus.ui.LockActivity
 
 /**
- * Single coordinator for live foreground session timing, instant blocking,
+ * Bulletproof coordinator for live foreground session timing, instant blocking,
+ * active watchdog reconciliation (catches Recents / split-screen / PiP / unlock-into-app),
  * emergency pass expiration, and anti-tamper lock redirection.
  */
 object GuardController {
@@ -25,13 +29,13 @@ object GuardController {
     private var sessionAnchorElapsed: Long = 0L
 
     @Volatile
-    private var isScreenInteractive: Boolean = true
-
-    @Volatile
     private var lastBlockPackage: String? = null
 
     @Volatile
     private var lastBlockElapsed: Long = 0L
+
+    @Volatile
+    private var lastUsageStatsReconcileElapsed: Long = 0L
 
     @Volatile
     var onPassTickListener: ((packageName: String?, remainingMs: Long) -> Unit)? = null
@@ -39,29 +43,28 @@ object GuardController {
     private var appContext: Context? = null
     private var accessibilityRef: StillAccessibilityService? = null
 
-    private val tickRunnable = object : Runnable {
+    private val sessionTickRunnable = object : Runnable {
         override fun run() {
             val ctx = appContext ?: return
             val pkg = activePackage ?: run {
                 onPassTickListener?.invoke(null, 0L)
                 return
             }
-            if (!isScreenInteractive) {
+            if (!isDeviceInteractive(ctx)) {
                 commitAndClearSession(ctx)
                 return
             }
 
+            // Verify the guarded app is still visible before ticking
             val repo = AppRepository.get(ctx)
             val item = repo.getGuardedAppItem(pkg)
             if (item == null) {
-                // Rule removed during unlock window
                 activePackage = null
                 sessionAnchorElapsed = 0L
                 onPassTickListener?.invoke(null, 0L)
                 return
             }
 
-            // Flush elapsed delta cleanly every second
             val now = SystemClock.elapsedRealtime()
             val delta = (now - sessionAnchorElapsed).coerceIn(0L, 60_000L)
             if (delta > 0L) {
@@ -88,16 +91,137 @@ object GuardController {
         }
     }
 
+    /**
+     * Lightweight 1.5s watchdog while screen is interactive:
+     * Catches locked apps reopened via Recents, screen-unlock straight into app,
+     * split-screen, pop-up view, Picture-in-Picture, or dropped Accessibility events.
+     */
+    private val watchdogRunnable = object : Runnable {
+        override fun run() {
+            val ctx = appContext ?: return
+            if (isDeviceInteractive(ctx)) {
+                checkCurrentForegroundNow(ctx)
+                handler.postDelayed(this, 1_500L)
+            }
+        }
+    }
+
     fun attachAccessibility(service: StillAccessibilityService?) {
         accessibilityRef = service
-        if (service != null) appContext = service.applicationContext
+        if (service != null) {
+            appContext = service.applicationContext
+            startWatchdog()
+            checkCurrentForegroundNow(service.applicationContext)
+        } else {
+            handler.removeCallbacks(watchdogRunnable)
+        }
+    }
+
+    fun attachContext(context: Context) {
+        appContext = context.applicationContext
+        if (isDeviceInteractive(context.applicationContext)) {
+            startWatchdog()
+        }
+    }
+
+    fun startWatchdog() {
+        handler.removeCallbacks(watchdogRunnable)
+        handler.postDelayed(watchdogRunnable, 1_000L)
+    }
+
+    private fun isDeviceInteractive(ctx: Context): Boolean {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isInteractive
+    }
+
+    /**
+     * Actively checks what guarded/locked apps are currently visible on screen
+     * (fullscreen, split-screen, pop-up, or PiP) using Accessibility windows + UsageStats fallback.
+     */
+    fun checkCurrentForegroundNow(context: Context) {
+        val ctx = context.applicationContext
+        if (!isDeviceInteractive(ctx)) return
+        if (OverlayBlocker.isShowing()) return
+
+        val repo = AppRepository.get(ctx)
+        val rules = repo.db.getAllRules()
+        if (rules.isEmpty()) return
+
+        // Periodically reconcile with UsageStatsManager (every 30s) so real system totals never lag
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (!repo.clock.isTamperWarningActive() && (nowElapsed - lastUsageStatsReconcileElapsed) > 30_000L) {
+            lastUsageStatsReconcileElapsed = nowElapsed
+            val dayKey = repo.clock.getCurrentDayKey()
+            repo.reconcileWithUsageStats(dayKey, rules.map { it.packageName }.toSet())
+        }
+
+        val guardedSet = rules.map { it.packageName }.toSet()
+
+        // 1. Check all visible application windows (catches split-screen, floating windows, PiP!)
+        val visiblePkgs = accessibilityRef?.getVisibleAppPackages() ?: emptySet()
+        for (pkg in visiblePkgs) {
+            if (pkg in guardedSet) {
+                val item = repo.getGuardedAppItem(pkg) ?: continue
+                if (item.isLocked) {
+                    commitAndClearSession(ctx)
+                    enforceBlock(ctx, pkg, item.rule.appName, BlockReason.LIMIT_REACHED, incrementAttempt = true)
+                    return
+                }
+                if (activePackage != pkg) {
+                    startSession(ctx, pkg)
+                }
+                return
+            }
+        }
+
+        // 2. If Accessibility returned a non-guarded app, make sure session stops cleanly
+        if (visiblePkgs.isNotEmpty() && activePackage != null && activePackage !in visiblePkgs) {
+            commitAndClearSession(ctx)
+            return
+        }
+
+        // 3. Fallback when Accessibility windows list is empty: inspect recent UsageStats events
+        if (visiblePkgs.isEmpty()) {
+            val topPkg = queryMostRecentForegroundPackage(ctx)
+            if (topPkg != null && topPkg in guardedSet) {
+                val item = repo.getGuardedAppItem(topPkg) ?: return
+                if (item.isLocked) {
+                    commitAndClearSession(ctx)
+                    enforceBlock(ctx, topPkg, item.rule.appName, BlockReason.LIMIT_REACHED, incrementAttempt = true)
+                }
+            }
+        }
+    }
+
+    private fun queryMostRecentForegroundPackage(ctx: Context): String? {
+        val usm = ctx.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+        val end = System.currentTimeMillis()
+        val start = end - 15_000L
+        return try {
+            val events = usm.queryEvents(start, end) ?: return null
+            val ev = UsageEvents.Event()
+            var lastPkg: String? = null
+            var lastType = -1
+            while (events.hasNextEvent()) {
+                events.getNextEvent(ev)
+                if (ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                    ev.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
+                    ev.eventType == UsageEvents.Event.ACTIVITY_STOPPED
+                ) {
+                    lastPkg = ev.packageName
+                    lastType = ev.eventType
+                }
+            }
+            if (lastType == UsageEvents.Event.ACTIVITY_RESUMED) lastPkg else null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun onForegroundPackageChanged(context: Context, packageName: String) {
         val ctx = context.applicationContext
         appContext = ctx
 
-        // Ignore our own lock screen & transient system overlays
         if (packageName == ctx.packageName) {
             commitAndClearSession(ctx)
             return
@@ -117,33 +241,65 @@ object GuardController {
             return
         }
 
-        // Start or continue session for this guarded app
         if (activePackage != packageName) {
-            commitAndClearSession(ctx)
-            activePackage = packageName
-            sessionAnchorElapsed = SystemClock.elapsedRealtime()
-            handler.removeCallbacks(tickRunnable)
-            handler.postDelayed(tickRunnable, 1_000L)
+            startSession(ctx, packageName)
         }
     }
 
+    /**
+     * Ultra-fast guard check for TYPE_WINDOW_CONTENT_CHANGED events on a guarded app.
+     * Immediately kills locked apps even if no window state transition fired.
+     */
+    fun onGuardedContentEvent(context: Context, packageName: String) {
+        val ctx = context.applicationContext
+        if (OverlayBlocker.isShowing()) return
+        val repo = AppRepository.get(ctx)
+        val item = repo.getGuardedAppItem(packageName) ?: return
+        if (item.isLocked) {
+            commitAndClearSession(ctx)
+            enforceBlock(ctx, packageName, item.rule.appName, BlockReason.LIMIT_REACHED, incrementAttempt = true)
+        } else if (activePackage != packageName) {
+            startSession(ctx, packageName)
+        }
+    }
+
+    private fun startSession(ctx: Context, packageName: String) {
+        commitAndClearSession(ctx)
+        activePackage = packageName
+        sessionAnchorElapsed = SystemClock.elapsedRealtime()
+        handler.removeCallbacks(sessionTickRunnable)
+        handler.postDelayed(sessionTickRunnable, 1_000L)
+    }
+
     fun onScreenOff(context: Context) {
-        isScreenInteractive = false
+        handler.removeCallbacks(watchdogRunnable)
         commitAndClearSession(context.applicationContext)
+        accessibilityRef?.resetLastPackage()
     }
 
     fun onScreenOn(context: Context) {
-        isScreenInteractive = true
-        appContext = context.applicationContext
+        val ctx = context.applicationContext
+        appContext = ctx
+        accessibilityRef?.resetLastPackage()
+        startWatchdog()
+        // Immediately catch unlocking straight into a locked app
+        handler.postDelayed({ checkCurrentForegroundNow(ctx) }, 350L)
     }
 
     fun onEmergencyPassStarted(context: Context, packageName: String) {
-        appContext = context.applicationContext
-        OverlayBlocker.dismiss()
-        activePackage = packageName
-        sessionAnchorElapsed = SystemClock.elapsedRealtime()
-        handler.removeCallbacks(tickRunnable)
-        handler.post(tickRunnable)
+        val ctx = context.applicationContext
+        appContext = ctx
+        lastBlockElapsed = 0L
+        lastBlockPackage = null
+        startSession(ctx, packageName)
+        startWatchdog()
+    }
+
+    fun onBlockerDismissed() {
+        // Clear debounce so immediately re-opening a locked app re-triggers instantly!
+        lastBlockElapsed = 0L
+        lastBlockPackage = null
+        accessibilityRef?.resetLastPackage()
     }
 
     fun commitAndClearSession(context: Context) {
@@ -155,7 +311,7 @@ object GuardController {
         }
         activePackage = null
         sessionAnchorElapsed = 0L
-        handler.removeCallbacks(tickRunnable)
+        handler.removeCallbacks(sessionTickRunnable)
         onPassTickListener?.invoke(null, 0L)
     }
 
@@ -170,12 +326,18 @@ object GuardController {
         appContext = ctx
         val now = SystemClock.elapsedRealtime()
 
-        // Debounce rapid duplicate accessibility events within 1.2s
-        if (lastBlockPackage == targetPackage && (now - lastBlockElapsed) < 1_200L) {
+        // Only debounce rapid duplicate events while overlay is already up (or within 450ms)
+        if (OverlayBlocker.isShowingFor(targetPackage)) {
+            return
+        }
+        if (lastBlockPackage == targetPackage && (now - lastBlockElapsed) < 450L) {
             return
         }
         lastBlockPackage = targetPackage
         lastBlockElapsed = now
+
+        // Reset Accessibility cache so re-opening the same app ALWAYS re-triggers blocking
+        accessibilityRef?.resetLastPackage()
 
         val repo = AppRepository.get(ctx)
         if (incrementAttempt && reason == BlockReason.LIMIT_REACHED) {
@@ -187,15 +349,8 @@ object GuardController {
         // 1. Push the locked app or tamper settings screen out to Home quietly behind our message
         accessibilityRef?.performHomeAction()
 
-        // 2. Show full, interactive, impossible-to-miss blocker overlay (never blank, zero BAL delay!)
-        val shownOverlay = if (android.provider.Settings.canDrawOverlays(ctx)) {
-            OverlayBlocker.showFullBlocker(ctx, targetPackage, targetAppName, reason)
-        } else {
-            false
-        }
-
-        // 3. Fallback to LockActivity only when overlay permission isn't granted
-        if (!shownOverlay) {
+        // 2. Show full interactive overlay; if WindowManager fails on any OEM, fall back to LockActivity!
+        val launchFallback = {
             val intent = Intent(ctx, LockActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -210,9 +365,22 @@ object GuardController {
             }
             runCatching { ctx.startActivity(intent) }
         }
+
+        if (android.provider.Settings.canDrawOverlays(ctx)) {
+            OverlayBlocker.showFullBlocker(
+                context = ctx,
+                targetPackage = targetPackage,
+                targetAppName = targetAppName,
+                reason = reason,
+                onFailed = { launchFallback() }
+            )
+        } else {
+            launchFallback()
+        }
     }
 
     fun goHome(context: Context) {
+        accessibilityRef?.resetLastPackage()
         val performed = accessibilityRef?.performHomeAction() ?: false
         if (!performed) {
             val home = Intent(Intent.ACTION_MAIN).apply {
