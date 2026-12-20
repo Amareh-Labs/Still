@@ -1,0 +1,21 @@
+# Built artifacts
+*.apk
+*.aab
+*.ap_
+*.dex
+build/
+app/build/
+.gradle/
+captures/
+.navigation/
+
+# Local machine config
+local.properties
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
+
+# Keystores
+*.jks
+*.keystore

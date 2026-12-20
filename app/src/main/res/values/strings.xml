@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Still</string>
+    <string name="accessibility_service_label">Still Guard</string>
+    <string name="accessibility_service_description">Monitors foreground apps in real time to enforce your daily screen-time limits and block attempts to disable or uninstall Still while your shield is locked.</string>
+    <string name="device_admin_label">Still Uninstall Protection</string>
+    <string name="device_admin_description">Prevents accidental or impulsive uninstallation while your daily limits are active.</string>
+</resources>

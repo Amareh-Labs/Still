@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warm Espresso Dark Palette (calm lamplight aesthetic, zero neon) -->
+    <color name="canvas">#151412</color>
+    <color name="surface">#1F1D1A</color>
+    <color name="surface_muted">#2A2722</color>
+    <color name="surface_pressed">#35312B</color>
+    <color name="divider">#35312B</color>
+    <color name="divider_soft">#2B2823</color>
+
+    <!-- Ink Hierarchy -->
+    <color name="ink_primary">#F3EEE5</color>
+    <color name="ink_secondary">#AEA69B</color>
+    <color name="ink_tertiary">#787166</color>
+    <color name="ink_on_accent">#141A17</color>
+
+    <!-- Soft Botanical Sage Accent -->
+    <color name="accent">#7BA38E</color>
+    <color name="accent_pressed">#6A927D</color>
+    <color name="accent_soft">#213028</color>
+    <color name="accent_border">#324A3E</color>
+
+    <!-- Warm Ochre Caution -->
+    <color name="warn">#D8965A</color>
+    <color name="warn_soft">#312419</color>
+    <color name="warn_border">#4B3624</color>
+
+    <!-- Soft Clay Hard Lock -->
+    <color name="lock">#D07469</color>
+    <color name="lock_soft">#311F1D</color>
+    <color name="lock_border">#4C2E2B</color>
+
+    <!-- Soft Slate Teal 5-min Emergency Pass -->
+    <color name="pass">#79A6BE</color>
+    <color name="pass_soft">#1E2B32</color>
+    <color name="pass_border">#324753</color>
+
+    <!-- Calm Night Lock Curtain -->
+    <color name="night_bg">#121110</color>
+    <color name="night_surface">#1E1C19</color>
+    <color name="night_border">#312E29</color>
+    <color name="night_ink">#F4EFE6</color>
+    <color name="night_ink_secondary">#A49D93</color>
+    <color name="night_ink_tertiary">#756F66</color>
+    <color name="night_pass_bg">#1F2D36</color>
+    <color name="night_pass_stroke">#426174</color>
+    <color name="night_pass_ink">#C8DCE7</color>
+    <color name="night_clay">#D07469</color>
+    <color name="night_sage">#85A996</color>
+
+    <color name="nav_bg">#191815</color>
+    <color name="transparent">#00000000</color>
+</resources>

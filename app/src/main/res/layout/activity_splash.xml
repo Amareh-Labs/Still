@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/canvas">
+
+    <!-- Phase 1: Amareh Labs exact yellow circle mark + split-word intro -->
+    <LinearLayout
+        android:id="@+id/groupAmareh"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/imgAmarehLogo"
+            android:layout_width="96dp"
+            android:layout_height="96dp"
+            android:alpha="0"
+            android:background="@drawable/bg_amareh_circle"
+            android:padding="17dp">
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="Amareh Labs"
+                android:scaleType="fitCenter"
+                android:src="@drawable/amareh_logo_mark" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/txtAmarehLeft"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:alpha="0"
+                android:fontFamily="serif"
+                android:letterSpacing="0.06"
+                android:text="AMAREH"
+                android:textColor="@color/ink_primary"
+                android:textSize="22sp" />
+
+            <TextView
+                android:id="@+id/txtAmarehRight"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:alpha="0"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.16"
+                android:text="LABS"
+                android:textColor="@color/ink_secondary"
+                android:textSize="17sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/txtAmarehSub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:alpha="0"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.2"
+            android:text="PRESENTS"
+            android:textColor="@color/ink_tertiary"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <!-- Phase 2: Still app reveal + calm loading bar -->
+    <LinearLayout
+        android:id="@+id/groupStill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:alpha="0"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="invisible">
+
+        <FrameLayout
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:background="@drawable/bg_pill_sage">
+
+            <ImageView
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_gravity="center"
+                android:contentDescription="Still"
+                android:src="@drawable/ic_still_mark" />
+        </FrameLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:fontFamily="serif"
+            android:letterSpacing="-0.02"
+            android:text="Still"
+            android:textColor="@color/ink_primary"
+            android:textSize="32sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="sans-serif"
+            android:letterSpacing="0.02"
+            android:text="Quiet your phone. Keep your day."
+            android:textColor="@color/ink_secondary"
+            android:textSize="13.5sp" />
+
+        <!-- Minimal hairline loading track -->
+        <FrameLayout
+            android:id="@+id/loadingTrack"
+            android:layout_width="136dp"
+            android:layout_height="3dp"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/bg_muted_box">
+
+            <View
+                android:id="@+id/loadingFill"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_chip_active" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Subtle footer credit during Still phase -->
+    <TextView
+        android:id="@+id/txtSplashFooter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="28dp"
+        android:alpha="0"
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="0.14"
+        android:text="BY AMAREH LABS"
+        android:textColor="@color/ink_tertiary"
+        android:textSize="10sp" />
+
+</FrameLayout>

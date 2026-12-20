@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warm Linen & Deep Botanical Palette -->
+    <color name="canvas">#F6F3EE</color>
+    <color name="surface">#FFFDFA</color>
+    <color name="surface_muted">#EFEAE2</color>
+    <color name="surface_pressed">#E8E1D6</color>
+    <color name="divider">#E5DDD1</color>
+    <color name="divider_soft">#EDE6DC</color>
+
+    <!-- Ink Hierarchy -->
+    <color name="ink_primary">#1E1D1B</color>
+    <color name="ink_secondary">#666057</color>
+    <color name="ink_tertiary">#9A9287</color>
+    <color name="ink_on_accent">#F9F6F0</color>
+
+    <!-- Botanical Forest Accent -->
+    <color name="accent">#2F4A3E</color>
+    <color name="accent_pressed">#243A30</color>
+    <color name="accent_soft">#E2EAE5</color>
+    <color name="accent_border">#C9D6CE</color>
+
+    <!-- Terracotta Caution / Nearing Limit -->
+    <color name="warn">#B86E34</color>
+    <color name="warn_soft">#F6EADF</color>
+    <color name="warn_border">#E8D1BB</color>
+
+    <!-- Muted Clay Hard Lock -->
+    <color name="lock">#9E3F35</color>
+    <color name="lock_soft">#F4E4E2</color>
+    <color name="lock_border">#E5C8C4</color>
+
+    <!-- Slate Teal 5-min Emergency Pass -->
+    <color name="pass">#3B5E73</color>
+    <color name="pass_soft">#E3ECEF</color>
+    <color name="pass_border">#C6D7DD</color>
+
+    <!-- Calm Night Lock Curtain -->
+    <color name="night_bg">#181715</color>
+    <color name="night_surface">#23211E</color>
+    <color name="night_border">#34312C</color>
+    <color name="night_ink">#F4EFE6</color>
+    <color name="night_ink_secondary">#A49D93</color>
+    <color name="night_ink_tertiary">#756F66</color>
+    <color name="night_pass_bg">#223039</color>
+    <color name="night_pass_stroke">#426174</color>
+    <color name="night_pass_ink">#C8DCE7</color>
+    <color name="night_clay">#C46A5F</color>
+    <color name="night_sage">#85A996</color>
+
+    <color name="nav_bg">#FCF9F4</color>
+    <color name="transparent">#00000000</color>
+</resources>

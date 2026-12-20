@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="screen_padding">20dp</dimen>
+    <dimen name="card_radius">20dp</dimen>
+    <dimen name="card_radius_sm">14dp</dimen>
+    <dimen name="pill_radius">999dp</dimen>
+    <dimen name="icon_box">44dp</dimen>
+</resources>

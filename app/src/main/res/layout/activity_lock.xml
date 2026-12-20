@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/night_bg"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingHorizontal="28dp"
+    android:paddingTop="40dp"
+    android:paddingBottom="32dp">
+
+    <!-- Subtle top brand mark -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:contentDescription="Still"
+            android:src="@drawable/ic_still_mark_light" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.12"
+            android:text="STILL"
+            android:textColor="@color/night_ink_secondary"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- App icon with calm muted ring -->
+    <FrameLayout
+        android:layout_width="76dp"
+        android:layout_height="76dp"
+        android:background="@drawable/bg_night_card"
+        android:padding="14dp">
+
+        <ImageView
+            android:id="@+id/imgBlockedApp"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0.88"
+            android:contentDescription="Locked app" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/txtBlockedHeadline"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:fontFamily="serif"
+        android:gravity="center"
+        android:letterSpacing="-0.02"
+        android:text="Time's up for today"
+        android:textColor="@color/night_ink"
+        android:textSize="28sp" />
+
+    <TextView
+        android:id="@+id/txtBlockedSubtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:fontFamily="sans-serif"
+        android:gravity="center"
+        android:lineSpacingExtra="4dp"
+        android:text="You reached your 30 min daily limit on Instagram. It opens again at midnight."
+        android:textColor="@color/night_ink_secondary"
+        android:textSize="14.5sp" />
+
+    <!-- Calm countdown card -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:background="@drawable/bg_night_card"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="22dp">
+
+        <TextView
+            android:id="@+id/txtCountdownLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.1"
+            android:text="OPENS AGAIN IN"
+            android:textColor="@color/night_ink_tertiary"
+            android:textSize="10.5sp" />
+
+        <TextView
+            android:id="@+id/txtCountdownValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:fontFamily="serif"
+            android:fontFeatureSettings="tnum"
+            android:letterSpacing="0.02"
+            android:text="06:42:18"
+            android:textColor="@color/night_ink"
+            android:textSize="38sp" />
+
+        <TextView
+            android:id="@+id/txtPassStatusBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="1 emergency 5-min pass available"
+            android:textColor="@color/night_pass_ink"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_weight="1.2" />
+
+    <!-- One-time 5-min pass button (hidden once used today or on tamper locks) -->
+    <LinearLayout
+        android:id="@+id/btnEmergencyPass"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_night_pass_btn"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="17dp"
+            android:layout_height="17dp"
+            android:contentDescription="Emergency pass"
+            android:src="@drawable/ic_hourglass"
+            app:tint="@color/night_pass_ink" />
+
+        <TextView
+            android:id="@+id/txtEmergencyPassBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:fontFamily="sans-serif-medium"
+            android:text="Use 5-min emergency pass (1 left)"
+            android:textColor="@color/night_pass_ink"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <!-- Primary grounded close button -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnCloseLock"
+        android:layout_width="match_parent"
+        android:layout_height="54dp"
+        android:text="Close"
+        android:textColor="@color/night_bg"
+        android:textSize="15sp"
+        app:backgroundTint="@color/night_ink"
+        app:cornerRadius="16dp" />
+
+    <TextView
+        android:id="@+id/txtAttemptFooter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:fontFamily="sans-serif"
+        android:text="Attempt #1 today"
+        android:textColor="@color/night_ink_tertiary"
+        android:textSize="12sp" />
+
+</LinearLayout>
