@@ -2,9 +2,9 @@
 
 <img src="./docs/cover.jpg" alt="Still — Amareh Labs" width="820" />
 
-# Still — Daily App Limiter & Anti-Bypass Shield
+# Still — کنترل هوشمند زمان اپلیکیشن‌ها و قفل ضد حذف
 
-**A calm, strict Android app limiter built by [Amareh Labs](https://github.com/Amareh-Labs) to help you stop doomscrolling and actually stick to your daily screen-time limits.**
+**یک اپلیکیشن اندرویدی آرام اما جدی از استودیو [Amareh Labs](https://github.com/Amareh-Labs) برای کم کردن زمان حضور در شبکه‌های اجتماعی و پایبندی واقعی به محدودیت‌های روزانه.**
 
 [![Latest Release](https://img.shields.io/github/v/release/Amareh-Labs/Still?label=Download%20APK&color=f9d824&style=for-the-badge)](https://github.com/Amareh-Labs/Still/releases/latest)
 [![Platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026--34)-2f4a3e?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Amareh-Labs/Still/releases/latest)
@@ -14,58 +14,67 @@
 
 ---
 
-## Why Still
+<div dir="rtl">
 
-Most screen-time apps ask nicely and hand you a *"15 more minutes"* button the moment impulse kicks in. **Still** takes the opposite approach:
+## معرفی اپلیکیشن
 
-- **Per-app daily limits for any app** — works across all installed apps (Instagram, TikTok, YouTube, X, Reddit, games, browsers, and more) with live search and category filters.
-- **Hard instant lockout** — the second your daily allowance hits zero, a calm dark-charcoal lock screen appears immediately over the app with a live countdown until tomorrow's reset.
-- **One-time 5-minute emergency pass** — strictly capped at once per app per day (max 5 minutes, with an intentional 3-second pause before activating). You can also disable passes completely for maximum strictness.
-- **Strict rule locking** — tightening a limit applies immediately; increasing a limit or removing a rule is queued until tomorrow.
-- **Anti-uninstall & anti-tamper Shield** — blocks uninstalling Still, opening Still's App Info / Force Stop / Clear Data, disabling Device Admin, toggling Accessibility, and editing Date & Time while your limits are active.
-- **Clock-cheat resistant** — daily resets, 5-minute emergency passes, and the 24-hour cool-off timer are anchored to monotonic elapsed time (`SystemClock.elapsedRealtime()`) and `BOOT_COUNT`, so changing your phone's clock won't bypass locks.
-- **Mature exit path (24-hour cool-off)** — if you genuinely need to remove Still, start a real-time 24-hour cool-off inside the `Shield` tab; when it finishes, protections pause for 15 minutes.
-- **Warm editorial UI with Dark Mode** — tactile Linen & Botanical light theme plus a warm Espresso dark theme (`System` / `Light` / `Dark` switch right inside `Shield`).
-- **Zero internet, zero tracking** — Still requests **no `INTERNET` permission** at all. Every statistic stays strictly on your device.
+بیشتر اپلیکیشن‌های مدیریت زمان گوشی خیلی راحت دور می‌خورند و دقیقاً لحظه‌ای که وسوسه می‌شوی دکمه «۱۵ دقیقه بیشتر» را جلوی رویت می‌گذارند. **Still** دقیقاً برعکس عمل می‌کند: وقتی سقف روزانه‌ات پر شود، اپ را همان لحظه قفل می‌کند و تا فردا راه برگشتی باقی نمی‌گذارد.
 
----
+### امکانات کلیدی
 
-## Download & Install (Android APK)
-
-1. Head to **[Releases](https://github.com/Amareh-Labs/Still/releases/latest)** and download **`Still-v1.2.0.apk`**.
-2. Install the APK on any Android 8.0+ device.
-3. On first launch, enable the 4 one-time Android guards so enforcement works reliably:
-   - **Usage Access** — reconciles today's real screen time per app
-   - **App Guard Service** (`Accessibility`) — detects app launches and blocks tampering in Settings
-   - **Display Over Apps** — shows the full lock message instantaneously over any app
-   - **Uninstall Lock** (`Device Admin`) — stops casual uninstallation
-   *(On Android 13+, if Accessibility shows "Restricted setting", enable it once via `Settings → Apps → Still → ⋮ → Allow restricted settings`.)*
-4. Pick your apps in the **Apps** tab, set your daily limit, and let Still hold the line.
+- **محدودیت روزانه برای هر اپلیکیشنی:** فقط محدود به اینستاگرام نیست؛ می‌توانید برای تمام اپ‌های نصب‌شده (اینستاگرام، تیک‌تاک، یوتیوب، X، ردیت، بازی‌ها، مرورگرها و...) با جستجو و فیلتر دسته‌بندی سقف روزانه بگذارید. مصرف قبلی همان روز هم به‌طور خودکار از `UsageStatsManager` محاسبه می‌شود.
+- **قفل سخت و پیام فوری:** به محض تمام شدن زمان مجاز، یک صفحه قفل تمام‌صفحه و آرام (`TYPE_APPLICATION_OVERLAY`) بدون تأخیر روی صفحه ظاهر می‌شود و همراه با شمارش معکوس زنده اعلام می‌کند که به محدودیت روزانه رسیده‌اید و باید تا فردا صبر کنید.
+- **یک‌بار اجازه اضطراری حداکثر ۵ دقیقه در روز:** اگر کار واقعاً فوری داشتید، تنها یک‌بار در روز برای هر اپ (با یک مکث عمدی ۳ ثانیه‌ای پیش از فعال شدن) می‌توانید ۵ دقیقه وارد شوید. پس از پایان ۳۰۰ ثانیه، اپ دوباره قفل می‌شود و دکمه تا فردا ناپدید می‌گردد. همچنین می‌توانید این اجازه را به‌کلی خاموش کنید.
+- **قفل قوانین (`Strict lock`):** کم کردن زمان یا سخت‌تر کردن قوانین همان لحظه اعمال می‌شود، اما زیاد کردن زمان یا حذف قانون تا **فردا (ریست روز بعد)** در صف انتظار می‌ماند.
+- **محافظت در برابر حذف و دستکاری (Anti-Tamper):** تلاش برای حذف اپ (`Uninstall`)، باز کردن `App Info`، `Force Stop`، `Clear Data`، غیرفعال کردن `Device Admin`، خاموش کردن `Accessibility` و تغییر `Date & Time` مسدود می‌شود و همان صفحه قفل یکدست با شمارش معکوس تا فردا نمایش داده می‌شود.
+- **ضد تقلب ساعت گوشی:** زمان ریست روزانه، پاس ۵ دقیقه‌ای و تایمر ۲۴ ساعته `Cool-Off` با ساعت یکنوای سخت‌افزاری گوشی (`elapsedRealtime`) و `BOOT_COUNT` تطبیق داده می‌شوند تا جلو کشیدن ساعت نتواند قفل‌ها را بشکند.
+- **راه خروج کنترل‌شده (`24-hour Cool-Off`):** اگر روزی واقعاً قصد حذف Still را داشتید، از تب `Shield` تایمر واقعی ۲۴ ساعته را شروع می‌کنید؛ پس از پایان آن، محافظت ۱۵ دقیقه باز می‌شود تا بتوانید تنظیمات را تغییر دهید یا اپ را حذف کنید.
+- **نوتیفیکیشن بی‌آزار و قابل حذف:** هیچ آیکون چسبیده و دائمی در نوار بالای گوشی باقی نمی‌ماند؛ وضعیت فقط یک‌بار در روز نمایش داده می‌شود و کامل قابل سوایپ و بستن است.
+- **طراحی گرم و آرام + حالت دارک مود:** رابط کاربری انگلیسی با تم روشن کتان و سبز جنگلی و حالت تاریک اسپرسوی گرم (قابل انتخاب بین `System` / `Light` / `Dark` در تب `Shield`).
+- **۱۰۰٪ آفلاین و خصوصی:** اپلیکیشن هیچ مجوز `INTERNET` ندارد و تمام داده‌ها فقط روی گوشی خودتان نگهداری می‌شود.
 
 ---
 
-## Architecture
+## دانلود و نصب نسخه اندروید (APK)
 
-- **Language & SDK:** Native Kotlin · Android SDK 34 (`minSdk 26`) · ViewBinding · SQLite (WAL)
-- `data/StillDatabase.kt` — zero-dependency local persistence for rules, daily usage, and state
-- `data/ClockGuard.kt` — monotonic anti-tamper day rollover, 5-min pass, and 24-hour cool-off timers
-- `data/AppRepository.kt` — installed app discovery, categorization, `UsageStatsManager` reconciliation, and strict-rule queueing
-- `service/StillAccessibilityService.kt` — real-time foreground watcher and Settings tamper guard (zero sticky status-bar notification)
-- `service/OverlayBlocker.kt` — interactive `TYPE_APPLICATION_OVERLAY` blocker screen for both daily limits and uninstall lockouts
-- `service/StillDeviceAdminReceiver.kt` — minimal Device Admin receiver preventing impulsive uninstallation
-- `service/SystemEventReceiver.kt` — handles boot, package updates, clock/timezone changes, and daily reset alarms
-- `ui/` — `SplashActivity` (`Amareh Labs` → `Still`), `OnboardingActivity`, `MainActivity`, `TodayFragment`, `AppsFragment`, `ShieldFragment`, `LockActivity`, and custom Canvas views (`DailyRingView`, `RuleProgressView`, `WeeklyBarChartView`)
+1. به بخش **[Releases](https://github.com/Amareh-Labs/Still/releases/latest)** بروید و فایل **`Still-v1.2.0.apk`** را دانلود کنید.
+2. فایل را روی گوشی اندروید (`8.0` به بالا) نصب نمایید. (در صورت نمایش پیام *Install unknown apps* اجازه نصب را برای مرورگر یا فایل‌منیجر فعال کنید.)
+3. در اولین اجرا، ۴ دسترسی یک‌بار مصرف زیر را در صفحه راه‌اندازی فعال کنید تا قفل و ضد حذف به‌طور کامل کار کنند:
+   - **`Usage Access`** — محاسبه دقیق زمان مصرف روزانه هر اپ
+   - **`App Guard Service` (`Accessibility`)** — تشخیص لحظه‌ای باز شدن اپ‌ها و مسدود کردن تلاش برای حذف یا دستکاری تنظیمات
+   - **`Display Over Apps`** — نمایش فوری صفحه قفل روی تمام اپ‌ها بدون تأخیر
+   - **`Uninstall Lock` (`Device Admin`)** — جلوگیری از حذف مستقیم اپلیکیشن
+4. *(اختیاری)* در تب **`Shield`** گزینه **`Battery Unrestricted`** را فعال کنید تا اندروید سرویس پس‌زمینه را متوقف نکند.
+5. از تب **`Apps`** اپلیکیشن‌های مورد نظرتان را انتخاب کنید، سقف روزانه را تعیین کنید و قفل را بزنید.
+
+> **نکته برای گوشی‌های اندروید 13 و بالاتر:** اگر هنگام فعال کردن `Accessibility` با پیام *Restricted setting* روبه‌رو شدید، یک‌بار به مسیر `Settings → Apps → Still → ⋮ → Allow restricted settings` بروید و اجازه را باز کنید، سپس دوباره گارد را روشن نمایید.
 
 ---
 
-## Honest Platform Note
+## یادداشت صادقانه درباره محدودیت اندروید
 
-On non-rooted Android devices, no app can block OS-level **Safe Mode**, **ADB**, or a **Factory Reset**. Still closes every everyday impulsive bypass (uninstall, Force Stop, Clear Data, Device Admin, Accessibility, clock jumps, reboots, and mid-day limit edits).
+روی گوشی‌های غیرروت‌شده، هیچ اپلیکیشن اندرویدی نمی‌تواند جلوی **Safe Mode**، دستورات **ADB** یا **Factory Reset** را بگیرد، چون این موارد بالاتر از سطح دسترسی اپ‌ها هستند. با این حال، **Still** تمام راه‌های روزمره و وسوسه‌های لحظه‌ای (حذف اپ، `Force Stop`، `Clear Data`، خاموش کردن `Accessibility` یا `Device Admin`، تغییر ساعت گوشی، ری‌استارت و ویرایش سقف وسط روز) را کامل می‌بندد.
+
+---
+
+## معماری پروژه
+
+- **زبان و پلتفرم:** Kotlin · Android SDK 34 (`minSdk 26`) · ViewBinding · SQLite (WAL)
+- `data/StillDatabase.kt` — ذخیره‌سازی محلی قوانین، مصرف روزانه و تنظیمات بدون وابستگی خارجی
+- `data/ClockGuard.kt` — منطق ضد تقلب ساعت گوشی برای ریست روزانه، پاس ۵ دقیقه‌ای و `Cool-Off` ۲۴ ساعته
+- `data/AppRepository.kt` — لیست اپ‌های نصب‌شده، دسته‌بندی، تطبیق با `UsageStatsManager` و صف‌بندی تغییرات `Strict lock`
+- `service/StillAccessibilityService.kt` — پایش لحظه‌ای اپ‌ها و محافظت از تنظیمات و صفحه حذف (بدون نوتیفیکیشن چسبیده)
+- `service/OverlayBlocker.kt` — صفحه قفل تمام‌صفحه تعاملی (`TYPE_APPLICATION_OVERLAY`) برای محدودیت روزانه و قفل حذف
+- `service/StillDeviceAdminReceiver.kt` — گیرنده حداقلی `Device Admin` برای جلوگیری از حذف مستقیم اپ
+- `service/SystemEventReceiver.kt` — پایداری پس از ری‌استارت، تغییر ساعت/منطقه زمانی و زمان‌بندی ریست روزانه
+- `ui/` — صفحه شروع (`Amareh Labs` ← `Still`)، راه‌اندازی اولیه، تب‌های `Today` / `Apps` / `Shield`، صفحه قفل و نمودارهای اختصاصی `Canvas`
+
+</div>
 
 ---
 
 <div align="center">
 
-Crafted with care by **Amareh Labs**
+ساخته‌شده توسط استودیو **Amareh Labs**
 
 </div>
