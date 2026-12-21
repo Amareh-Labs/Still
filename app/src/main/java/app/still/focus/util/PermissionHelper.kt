@@ -143,41 +143,163 @@ object PermissionHelper {
         }
     }
 
-    fun isXiaomiOrMiui(): Boolean {
-        val m = Build.MANUFACTURER.lowercase()
-        val b = Build.BRAND.lowercase()
-        return m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") ||
-            b.contains("xiaomi") || b.contains("redmi") || b.contains("poco")
+    fun getDeviceFamily(): DeviceFamily {
+        val m = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
+        return when {
+            m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") -> DeviceFamily.XIAOMI
+            m.contains("samsung") -> DeviceFamily.SAMSUNG
+            m.contains("huawei") || m.contains("honor") -> DeviceFamily.HUAWEI
+            m.contains("oppo") || m.contains("realme") || m.contains("oneplus") -> DeviceFamily.OPPO_ONEPLUS
+            m.contains("vivo") || m.contains("iqoo") -> DeviceFamily.VIVO
+            else -> DeviceFamily.STANDARD
+        }
     }
 
-    fun openMiuiPermissions(context: Context) {
-        val candidates = listOf(
-            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                setClassName(
-                    "com.miui.securitycenter",
-                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
-                )
-                putExtra("extra_pkgname", context.packageName)
-            },
-            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                putExtra("extra_pkgname", context.packageName)
-            },
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-        )
-        for (i in candidates) {
+    fun isXiaomiOrMiui(): Boolean = getDeviceFamily() == DeviceFamily.XIAOMI
+
+    private fun tryLaunch(context: Context, intents: List<Intent>): Boolean {
+        for (i in intents) {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (runCatching { context.startActivity(i) }.isSuccess) return
+            if (runCatching { context.startActivity(i) }.isSuccess) return true
         }
+        return false
+    }
+
+    private fun appInfoIntent(context: Context): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+
+    fun openMiuiPermissions(context: Context) {
+        tryLaunch(
+            context,
+            listOf(
+                Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                    setClassName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                    )
+                    putExtra("extra_pkgname", context.packageName)
+                },
+                Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                    putExtra("extra_pkgname", context.packageName)
+                },
+                appInfoIntent(context)
+            )
+        )
     }
 
     fun openMiuiAutostart(context: Context) {
-        val intent = Intent().apply {
-            setClassName(
-                "com.miui.securitycenter",
-                "com.miui.permcenter.autostart.AutoStartManagementActivity"
+        tryLaunch(
+            context,
+            listOf(
+                Intent().setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                ),
+                appInfoIntent(context)
             )
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(intent) }.onFailure { openMiuiPermissions(context) }
+        )
     }
+
+    fun openMiuiLockApps(context: Context) {
+        tryLaunch(
+            context,
+            listOf(
+                Intent().setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.securityscan.ui.settings.SettingsActivity"
+                ),
+                Intent().setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.securityscan.MainActivity"
+                ),
+                appInfoIntent(context)
+            )
+        )
+    }
+
+    fun openSamsungBatteryLimits(context: Context) {
+        tryLaunch(
+            context,
+            listOf(
+                Intent().setClassName(
+                    "com.samsung.android.lool",
+                    "com.samsung.android.sm.battery.ui.BatteryActivity"
+                ),
+                Intent().setClassName(
+                    "com.samsung.android.sm",
+                    "com.samsung.android.sm.battery.ui.BatteryActivity"
+                ),
+                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                appInfoIntent(context)
+            )
+        )
+    }
+
+    fun openHuaweiAppLaunch(context: Context) {
+        tryLaunch(
+            context,
+            listOf(
+                Intent().setClassName(
+                    "com.huawei.systemmanager",
+                    "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+                ),
+                Intent().setClassName(
+                    "com.huawei.systemmanager",
+                    "com.huawei.systemmanager.optimize.process.ProtectActivity"
+                ),
+                appInfoIntent(context)
+            )
+        )
+    }
+
+    fun openOppoAutoLaunch(context: Context) {
+        tryLaunch(
+            context,
+            listOf(
+                Intent().setClassName(
+                    "com.coloros.safecenter",
+                    "com.coloros.safecenter.startupapp.StartupAppListActivity"
+                ),
+                Intent().setClassName(
+                    "com.oplus.safecenter",
+                    "com.oplus.safecenter.startupapp.StartupAppListActivity"
+                ),
+                Intent().setClassName(
+                    "com.oneplus.security",
+                    "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"
+                ),
+                appInfoIntent(context)
+            )
+        )
+    }
+
+    fun openVivoAutoStart(context: Context) {
+        tryLaunch(
+            context,
+            listOf(
+                Intent().setClassName(
+                    "com.iqoo.secure",
+                    "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"
+                ),
+                Intent().setClassName(
+                    "com.vivo.permissionmanager",
+                    "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
+                ),
+                appInfoIntent(context)
+            )
+        )
+    }
+
+    fun openAppInfo(context: Context) {
+        tryLaunch(context, listOf(appInfoIntent(context)))
+    }
+}
+
+enum class DeviceFamily(val displayLabel: String) {
+    XIAOMI("Xiaomi / MIUI"),
+    SAMSUNG("Samsung OneUI"),
+    HUAWEI("Huawei / Honor"),
+    OPPO_ONEPLUS("Oppo / Realme / OnePlus"),
+    VIVO("Vivo / iQOO"),
+    STANDARD("Android")
 }

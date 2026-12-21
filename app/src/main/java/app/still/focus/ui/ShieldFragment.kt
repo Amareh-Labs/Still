@@ -268,7 +268,7 @@ class ShieldFragment : Fragment() {
 
         val accSetting = PermissionHelper.hasAccessibility(ctx)
         val accLive = app.still.focus.service.GuardController.isAccessibilityConnected()
-        val guards = mutableListOf(
+        val guards = listOf(
             GuardItem(
                 title = "Usage Access",
                 desc = "Measures exact daily screen time for every app.",
@@ -305,25 +305,6 @@ class ShieldFragment : Fragment() {
             )
         )
 
-        if (PermissionHelper.isXiaomiOrMiui()) {
-            guards.add(
-                GuardItem(
-                    title = "MIUI Background Pop-ups",
-                    desc = "Allow 'Display pop-up windows in background' for Xiaomi.",
-                    active = false,
-                    onClick = { PermissionHelper.openMiuiPermissions(ctx) }
-                )
-            )
-            guards.add(
-                GuardItem(
-                    title = "MIUI Autostart",
-                    desc = "Allow Still to stay alive after closing or reboot.",
-                    active = false,
-                    onClick = { PermissionHelper.openMiuiAutostart(ctx) }
-                )
-            )
-        }
-
         guards.forEach { g ->
             val row = ItemGuardRowBinding.inflate(inflater, b.systemGuardsContainer, false)
             row.txtGuardTitle.text = g.title
@@ -345,6 +326,90 @@ class ShieldFragment : Fragment() {
             }
             row.root.setOnClickListener { g.onClick() }
             b.systemGuardsContainer.addView(row.root)
+        }
+
+        renderOemKeepAlive(inflater)
+    }
+
+    private fun renderOemKeepAlive(inflater: LayoutInflater) {
+        val ctx = context ?: return
+        b.oemGuardsContainer.removeAllViews()
+        val family = PermissionHelper.getDeviceFamily()
+        b.txtKeepAliveHeader.text = "KEEP ALIVE · ${family.displayLabel.uppercase()}"
+
+        data class ShortcutItem(
+            val title: String,
+            val desc: String,
+            val onClick: () -> Unit
+        )
+
+        val shortcuts = when (family) {
+            app.still.focus.util.DeviceFamily.XIAOMI -> listOf(
+                ShortcutItem(
+                    title = "Autostart",
+                    desc = "Allow Still to stay alive and restart after reboot.",
+                    onClick = { PermissionHelper.openMiuiAutostart(ctx) }
+                ),
+                ShortcutItem(
+                    title = "Background Pop-ups",
+                    desc = "Set 'Display pop-up windows in background' to Always allow.",
+                    onClick = { PermissionHelper.openMiuiPermissions(ctx) }
+                ),
+                ShortcutItem(
+                    title = "Lock in Memory (Boost Speed)",
+                    desc = "Security → Boost speed → Lock apps → turn ON Still so Clear All never kills it.",
+                    onClick = { PermissionHelper.openMiuiLockApps(ctx) }
+                )
+            )
+            app.still.focus.util.DeviceFamily.SAMSUNG -> listOf(
+                ShortcutItem(
+                    title = "Never Sleeping Apps",
+                    desc = "Add Still to Battery → Background usage limits → Never sleeping apps.",
+                    onClick = { PermissionHelper.openSamsungBatteryLimits(ctx) }
+                )
+            )
+            app.still.focus.util.DeviceFamily.HUAWEI -> listOf(
+                ShortcutItem(
+                    title = "App Launch (Manual)",
+                    desc = "Enable Auto-launch, Secondary launch & Run in background for Still.",
+                    onClick = { PermissionHelper.openHuaweiAppLaunch(ctx) }
+                )
+            )
+            app.still.focus.util.DeviceFamily.OPPO_ONEPLUS -> listOf(
+                ShortcutItem(
+                    title = "Auto-Launch & Background",
+                    desc = "Allow Still to run automatically and stay unrestricted in background.",
+                    onClick = { PermissionHelper.openOppoAutoLaunch(ctx) }
+                )
+            )
+            app.still.focus.util.DeviceFamily.VIVO -> listOf(
+                ShortcutItem(
+                    title = "Autostart & High Power",
+                    desc = "Enable Autostart and Allow high background power usage for Still.",
+                    onClick = { PermissionHelper.openVivoAutoStart(ctx) }
+                )
+            )
+            app.still.focus.util.DeviceFamily.STANDARD -> listOf(
+                ShortcutItem(
+                    title = "Background App Settings",
+                    desc = "Keep Battery set to Unrestricted so Android never pauses Still.",
+                    onClick = { PermissionHelper.openAppInfo(ctx) }
+                )
+            )
+        }
+
+        shortcuts.forEach { s ->
+            val row = ItemGuardRowBinding.inflate(inflater, b.oemGuardsContainer, false)
+            row.txtGuardTitle.text = s.title
+            row.txtGuardDesc.text = s.desc
+            row.statusIconWrap.setBackgroundResource(R.drawable.bg_muted_box)
+            row.imgGuardStatus.setImageResource(R.drawable.ic_nav_shield)
+            row.imgGuardStatus.setColorFilter(ContextCompat.getColor(ctx, R.color.ink_secondary))
+            row.txtGuardAction.text = "Open"
+            row.txtGuardAction.setBackgroundResource(R.drawable.bg_muted_box)
+            row.txtGuardAction.setTextColor(ContextCompat.getColor(ctx, R.color.ink_primary))
+            row.root.setOnClickListener { s.onClick() }
+            b.oemGuardsContainer.addView(row.root)
         }
     }
 
