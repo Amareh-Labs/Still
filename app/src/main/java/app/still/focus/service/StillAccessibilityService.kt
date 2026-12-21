@@ -183,9 +183,17 @@ class StillAccessibilityService : AccessibilityService() {
     fun getVisibleAppPackages(): Set<String> {
         val result = linkedSetOf<String>()
         try {
-            val activePkg = rootInActiveWindow?.packageName?.toString()
-            if (!activePkg.isNullOrBlank() && activePkg !in ignorePackages) {
-                result.add(activePkg)
+            val activeNode = rootInActiveWindow
+            if (activeNode != null) {
+                try {
+                    val activePkg = activeNode.packageName?.toString()
+                    if (!activePkg.isNullOrBlank() && activePkg !in ignorePackages) {
+                        result.add(activePkg)
+                    }
+                } finally {
+                    @Suppress("DEPRECATION")
+                    runCatching { activeNode.recycle() }
+                }
             }
         } catch (_: Throwable) {}
 
@@ -194,9 +202,17 @@ class StillAccessibilityService : AccessibilityService() {
             if (winList != null) {
                 for (w in winList) {
                     if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                        val pkg = w.root?.packageName?.toString()
-                        if (!pkg.isNullOrBlank() && pkg !in ignorePackages) {
-                            result.add(pkg)
+                        val node = runCatching { w.root }.getOrNull()
+                        if (node != null) {
+                            try {
+                                val pkg = node.packageName?.toString()
+                                if (!pkg.isNullOrBlank() && pkg !in ignorePackages) {
+                                    result.add(pkg)
+                                }
+                            } finally {
+                                @Suppress("DEPRECATION")
+                                runCatching { node.recycle() }
+                            }
                         }
                     }
                 }

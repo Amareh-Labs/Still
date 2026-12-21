@@ -16,6 +16,7 @@ class StillApp : Application() {
         applySavedTheme()
         createNotificationChannels()
         SystemEventReceiver.scheduleDailyResetAlarm(this)
+        SystemEventReceiver.scheduleHeartbeatAlarm(this)
         GuardMonitorService.maybePostOneTimeReadyNotice(this)
     }
 

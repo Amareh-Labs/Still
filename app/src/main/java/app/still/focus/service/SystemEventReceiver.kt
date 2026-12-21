@@ -34,11 +34,38 @@ class SystemEventReceiver : BroadcastReceiver() {
                 repo.clock.getCurrentDayKey()
                 scheduleDailyResetAlarm(context)
             }
+            ACTION_GUARD_HEARTBEAT -> {
+                // Keep Engine 2 alive only if Accessibility was killed/crashed by MIUI/OEM
+                if (!GuardController.isAccessibilityConnected()) {
+                    GuardMonitorService.ensureRunning(context)
+                }
+                scheduleHeartbeatAlarm(context)
+            }
         }
     }
 
     companion object {
         const val ACTION_DAILY_RESET = "app.still.focus.ACTION_DAILY_RESET"
+        const val ACTION_GUARD_HEARTBEAT = "app.still.focus.ACTION_GUARD_HEARTBEAT"
+
+        fun scheduleHeartbeatAlarm(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, SystemEventReceiver::class.java).apply {
+                action = ACTION_GUARD_HEARTBEAT
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                9022,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val triggerAt = System.currentTimeMillis() + (2L * 60L * 1000L)
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } catch (_: Exception) {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+        }
 
         fun scheduleDailyResetAlarm(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return

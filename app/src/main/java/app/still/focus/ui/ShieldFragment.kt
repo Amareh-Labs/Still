@@ -268,7 +268,7 @@ class ShieldFragment : Fragment() {
 
         val accSetting = PermissionHelper.hasAccessibility(ctx)
         val accLive = app.still.focus.service.GuardController.isAccessibilityConnected()
-        val guards = listOf(
+        val guards = mutableListOf(
             GuardItem(
                 title = "Usage Access",
                 desc = "Measures exact daily screen time for every app.",
@@ -304,6 +304,25 @@ class ShieldFragment : Fragment() {
                 onClick = { PermissionHelper.openBatterySettings(ctx) }
             )
         )
+
+        if (PermissionHelper.isXiaomiOrMiui()) {
+            guards.add(
+                GuardItem(
+                    title = "MIUI Background Pop-ups",
+                    desc = "Allow 'Display pop-up windows in background' for Xiaomi.",
+                    active = false,
+                    onClick = { PermissionHelper.openMiuiPermissions(ctx) }
+                )
+            )
+            guards.add(
+                GuardItem(
+                    title = "MIUI Autostart",
+                    desc = "Allow Still to stay alive after closing or reboot.",
+                    active = false,
+                    onClick = { PermissionHelper.openMiuiAutostart(ctx) }
+                )
+            )
+        }
 
         guards.forEach { g ->
             val row = ItemGuardRowBinding.inflate(inflater, b.systemGuardsContainer, false)

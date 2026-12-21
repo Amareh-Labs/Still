@@ -37,6 +37,7 @@
 
         <activity
             android:name=".ui.SplashActivity"
+            android:excludeFromRecents="true"
             android:exported="true"
             android:noHistory="true"
             android:screenOrientation="portrait"
@@ -49,6 +50,7 @@
 
         <activity
             android:name=".ui.MainActivity"
+            android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="portrait"
@@ -127,6 +129,7 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
                 <action android:name="app.still.focus.ACTION_DAILY_RESET" />
+                <action android:name="app.still.focus.ACTION_GUARD_HEARTBEAT" />
             </intent-filter>
         </receiver>
 

@@ -79,6 +79,7 @@ class TodayFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        context?.let { app.still.focus.service.GuardMonitorService.ensureRunning(it) }
         render(reconcileUsageStats = true)
         handler.removeCallbacks(refreshTicker)
         handler.postDelayed(refreshTicker, 5_000L)

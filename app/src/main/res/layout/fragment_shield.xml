@@ -471,7 +471,7 @@
             android:layout_marginTop="14dp"
             android:fontFamily="sans-serif"
             android:letterSpacing="0.06"
-            android:text="STILL v1.3.0 · AMAREH LABS"
+            android:text="STILL v1.4.1 · AMAREH LABS"
             android:textColor="@color/ink_tertiary"
             android:textSize="10.5sp" />
 

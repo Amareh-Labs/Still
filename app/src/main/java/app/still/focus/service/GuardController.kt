@@ -101,7 +101,7 @@ object GuardController {
             val ctx = appContext ?: return
             if (isDeviceInteractive(ctx)) {
                 checkCurrentForegroundNow(ctx)
-                handler.postDelayed(this, 1_500L)
+                handler.postDelayed(this, 2_500L)
             }
         }
     }
@@ -182,7 +182,8 @@ object GuardController {
             return
         }
 
-        // 3. Fallback when Accessibility windows list is empty: inspect recent UsageStats events
+        // 3. Fallback when Accessibility windows list is empty (or crashed/unbound by MIUI):
+        // inspect recent UsageStats events AND update ongoing usage!
         if (visiblePkgs.isEmpty()) {
             val topPkg = queryMostRecentForegroundPackage(ctx)
             if (topPkg != null && topPkg in guardedSet) {
@@ -190,7 +191,11 @@ object GuardController {
                 if (item.isLocked) {
                     commitAndClearSession(ctx)
                     enforceBlock(ctx, topPkg, item.rule.appName, BlockReason.LIMIT_REACHED, incrementAttempt = true)
+                } else if (activePackage != topPkg) {
+                    startSession(ctx, topPkg)
                 }
+            } else if (topPkg != null && activePackage != null && activePackage != topPkg) {
+                commitAndClearSession(ctx)
             }
         }
     }
