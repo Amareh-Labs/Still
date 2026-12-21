@@ -39,6 +39,15 @@ class ClockGuard(private val context: Context, private val db: StillDatabase) {
         const val KEY_UNLOCK_WINDOW_ANCHOR_ELAPSED = "unlock_window_anchor_elapsed"
         const val KEY_UNLOCK_WINDOW_ANCHOR_BOOT = "unlock_window_anchor_boot"
 
+        const val KEY_FOCUS_ACTIVE = "focus_active"
+        const val KEY_FOCUS_LABEL = "focus_label"
+        const val KEY_FOCUS_TOTAL_MS = "focus_total_ms"
+        const val KEY_FOCUS_REMAINING_MS = "focus_remaining_ms"
+        const val KEY_FOCUS_ANCHOR_ELAPSED = "focus_anchor_elapsed"
+        const val KEY_FOCUS_ANCHOR_BOOT = "focus_anchor_boot"
+        const val KEY_FOCUS_STRICT = "focus_strict"
+        const val KEY_FOCUS_PACKAGES = "focus_packages"
+
         const val COOL_OFF_DURATION_MS = 24L * 60L * 60L * 1000L // 24 real hours
         const val UNLOCK_WINDOW_DURATION_MS = 15L * 60L * 1000L // 15 real minutes
         const val EMERGENCY_PASS_MAX_MS = 5L * 60L * 1000L // 5 minutes strictly
@@ -183,9 +192,10 @@ class ClockGuard(private val context: Context, private val db: StillDatabase) {
                 db.putMeta(KEY_TAMPER_WALL, nowWall)
             }
         }
-        // Snapshot cool-off and unlock windows if active so monotonic tracking stays accurate
+        // Snapshot cool-off, unlock window, and active focus session
         getCoolOffRemainingMs()
         getUnlockWindowRemainingMs()
+        getFocusSessionState()
     }
 
     fun isTamperWarningActive(): Boolean {
@@ -313,6 +323,74 @@ class ClockGuard(private val context: Context, private val db: StillDatabase) {
     }
 
     fun isUnlockedWindow(): Boolean = getUnlockWindowRemainingMs() > 0L
+
+    // --- Monotonic Quick Focus Session (immune to clock cheating & survives reboots) ---
+    fun startFocusSession(
+        label: String,
+        durationMinutes: Int,
+        packages: Set<String>,
+        strictLock: Boolean
+    ) {
+        val totalMs = durationMinutes.coerceIn(1, 720) * 60_000L
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = getBootCount()
+        db.putMeta(KEY_FOCUS_ACTIVE, true)
+        db.putMeta(KEY_FOCUS_LABEL, label.ifBlank { "Focus" })
+        db.putMeta(KEY_FOCUS_TOTAL_MS, totalMs)
+        db.putMeta(KEY_FOCUS_REMAINING_MS, totalMs)
+        db.putMeta(KEY_FOCUS_ANCHOR_ELAPSED, nowElapsed)
+        db.putMeta(KEY_FOCUS_ANCHOR_BOOT, boot)
+        db.putMeta(KEY_FOCUS_STRICT, strictLock)
+        db.putMeta(KEY_FOCUS_PACKAGES, packages.joinToString(","))
+    }
+
+    fun endFocusSession() {
+        db.putMeta(KEY_FOCUS_ACTIVE, false)
+        db.putMeta(KEY_FOCUS_REMAINING_MS, 0L)
+        db.putMeta(KEY_FOCUS_ANCHOR_ELAPSED, 0L)
+    }
+
+    @Synchronized
+    fun getFocusSessionState(): FocusSessionState {
+        if (!db.getMetaBool(KEY_FOCUS_ACTIVE, false)) {
+            return FocusSessionState(false, "Focus", 0L, 0L, true, emptySet())
+        }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val boot = getBootCount()
+        val anchorBoot = db.getMetaInt(KEY_FOCUS_ANCHOR_BOOT, boot)
+        val anchorElapsed = db.getMetaLong(KEY_FOCUS_ANCHOR_ELAPSED, nowElapsed)
+        val storedRemaining = db.getMetaLong(KEY_FOCUS_REMAINING_MS, 0L)
+        val totalMs = db.getMetaLong(KEY_FOCUS_TOTAL_MS, storedRemaining).coerceAtLeast(1L)
+
+        val remaining = if (boot == anchorBoot && nowElapsed >= anchorElapsed) {
+            (storedRemaining - (nowElapsed - anchorElapsed)).coerceAtLeast(0L)
+        } else {
+            db.putMeta(KEY_FOCUS_ANCHOR_BOOT, boot)
+            db.putMeta(KEY_FOCUS_ANCHOR_ELAPSED, nowElapsed)
+            storedRemaining
+        }
+
+        if (remaining <= 0L) {
+            endFocusSession()
+            return FocusSessionState(false, "Focus", 0L, 0L, true, emptySet())
+        }
+
+        if (boot == anchorBoot && (nowElapsed - anchorElapsed) > 5_000L) {
+            db.putMeta(KEY_FOCUS_REMAINING_MS, remaining)
+            db.putMeta(KEY_FOCUS_ANCHOR_ELAPSED, nowElapsed)
+        }
+
+        val pkgsRaw = db.getMeta(KEY_FOCUS_PACKAGES, "")
+        val pkgs = pkgsRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        return FocusSessionState(
+            active = true,
+            label = db.getMeta(KEY_FOCUS_LABEL, "Focus"),
+            totalMs = totalMs,
+            remainingMs = remaining,
+            strictLock = db.getMetaBool(KEY_FOCUS_STRICT, true),
+            packages = pkgs
+        )
+    }
 
     fun getLast7DayKeys(): List<Pair<String, String>> {
         val current = getCurrentDayKey()

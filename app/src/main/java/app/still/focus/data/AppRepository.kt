@@ -79,8 +79,34 @@ class AppRepository(private val context: Context) {
 
     fun isShieldActivelyGuarding(): Boolean {
         val state = getShieldState()
-        return state.shieldArmed && !state.isUnlockedWindow && db.getAllRules().isNotEmpty()
+        val focus = clock.getFocusSessionState()
+        val hasFocusLock = focus.active && focus.strictLock && focus.packages.isNotEmpty()
+        return state.shieldArmed && !state.isUnlockedWindow && (db.getAllRules().isNotEmpty() || hasFocusLock)
     }
+
+    fun getActiveFocusState(): FocusSessionState = clock.getFocusSessionState()
+
+    fun isBlockedByFocus(packageName: String): Boolean {
+        val focus = clock.getFocusSessionState()
+        return focus.active && packageName in focus.packages
+    }
+
+    fun saveLastFocusSelection(packages: Set<String>, minutes: Int, label: String, strict: Boolean) {
+        db.putMeta("focus_last_packages", packages.joinToString(","))
+        db.putMeta("focus_last_minutes", minutes.coerceIn(5, 240))
+        db.putMeta("focus_last_label", label)
+        db.putMeta("focus_last_strict", strict)
+    }
+
+    fun getLastFocusPackages(): Set<String> {
+        val raw = db.getMeta("focus_last_packages", "")
+        val parsed = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        return parsed.ifEmpty { db.getAllRules().map { it.packageName }.toSet() }
+    }
+
+    fun getLastFocusMinutes(): Int = db.getMetaInt("focus_last_minutes", 45).coerceIn(5, 240)
+    fun getLastFocusLabel(): String = db.getMeta("focus_last_label", "Study")
+    fun getLastFocusStrict(): Boolean = db.getMetaBool("focus_last_strict", true)
 
     fun getGuardedAppItems(reconcileUsageStats: Boolean = true): List<GuardedAppItem> {
         val dayKey = clock.getCurrentDayKey()

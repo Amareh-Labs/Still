@@ -64,7 +64,8 @@ class GuardMonitorService : Service() {
         }
 
         val repo = AppRepository.get(this)
-        if (repo.db.getAllRules().isEmpty()) {
+        val focusActive = repo.getActiveFocusState().active && repo.getActiveFocusState().packages.isNotEmpty()
+        if (repo.db.getAllRules().isEmpty() && !focusActive) {
             stopFallbackAndExit()
             return START_NOT_STICKY
         }
@@ -146,8 +147,10 @@ class GuardMonitorService : Service() {
                 maybePostOneTimeReadyNotice(ctx)
                 return
             }
-            val rulesCount = AppRepository.get(ctx).db.getAllRules().size
-            if (rulesCount > 0 && PermissionHelper.hasUsageAccess(ctx)) {
+            val repo = AppRepository.get(ctx)
+            val focusActive = repo.getActiveFocusState().active && repo.getActiveFocusState().packages.isNotEmpty()
+            val rulesCount = repo.db.getAllRules().size
+            if ((rulesCount > 0 || focusActive) && PermissionHelper.hasUsageAccess(ctx)) {
                 runCatching {
                     ContextCompat.startForegroundService(ctx, Intent(ctx, GuardMonitorService::class.java))
                 }

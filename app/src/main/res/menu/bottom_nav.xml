@@ -5,6 +5,10 @@
         android:icon="@drawable/ic_nav_today"
         android:title="Today" />
     <item
+        android:id="@+id/nav_focus"
+        android:icon="@drawable/ic_hourglass"
+        android:title="Focus" />
+    <item
         android:id="@+id/nav_apps"
         android:icon="@drawable/ic_nav_apps"
         android:title="Apps" />

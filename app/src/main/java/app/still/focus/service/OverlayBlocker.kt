@@ -184,6 +184,22 @@ object OverlayBlocker {
             val attempts = item?.blockedAttempts ?: 1
             b.txtAttemptFooter.visibility = View.VISIBLE
             b.txtAttemptFooter.text = "Attempt #$attempts today"
+        } else if (reason == BlockReason.FOCUS_SESSION) {
+            val focus = repo.getActiveFocusState()
+            b.imgBlockedApp.setImageDrawable(AppIconCache.getIcon(ctx, targetPkg))
+            b.txtBlockedHeadline.text = "Focus session active"
+            b.txtBlockedSubtitle.text =
+                "$targetName is locked during your ${focus.label} session. Stay focused until the timer finishes."
+            b.txtCountdownLabel.text = "SESSION ENDS IN"
+            b.btnEmergencyPass.visibility = View.GONE
+            b.txtPassStatusBadge.text = if (focus.strictLock) {
+                "Strict lock active · No emergency pass"
+            } else {
+                "No emergency pass during focus"
+            }
+            b.txtPassStatusBadge.setTextColor(ContextCompat.getColor(ctx, R.color.night_sage))
+            b.txtAttemptFooter.visibility = View.VISIBLE
+            b.txtAttemptFooter.text = "${focus.label} · ${focus.packages.size} apps locked"
         } else {
             b.imgBlockedApp.setImageDrawable(AppIconCache.getIcon(ctx, ctx.packageName))
             val resetLabel = TimeFormat.clockTime(state.resetHour, state.resetMinute)
@@ -280,10 +296,10 @@ object OverlayBlocker {
         val b = binding ?: return
         val repo = AppRepository.get(ctx)
         val state = repo.getShieldState()
-        val ms = if (activeReason != BlockReason.LIMIT_REACHED && state.coolOffActive) {
-            state.coolOffRemainingMs
-        } else {
-            repo.clock.getMsUntilNextReset()
+        val ms = when {
+            activeReason == BlockReason.FOCUS_SESSION -> repo.getActiveFocusState().remainingMs
+            activeReason != BlockReason.LIMIT_REACHED && state.coolOffActive -> state.coolOffRemainingMs
+            else -> repo.clock.getMsUntilNextReset()
         }
         b.txtCountdownValue.text = TimeFormat.msLongCountdown(ms)
     }
@@ -294,11 +310,15 @@ object OverlayBlocker {
         reason: BlockReason
     ): View {
         val dp = ctx.resources.displayMetrics.density
-        val title = if (reason == BlockReason.LIMIT_REACHED) "Daily limit reached" else "Uninstall locked"
-        val body = if (reason == BlockReason.LIMIT_REACHED) {
-            "You've reached your daily limit for $targetName. You need to wait until tomorrow to open it again."
-        } else {
-            "You've protected Still until tomorrow. You need to wait until tomorrow to uninstall or disable it."
+        val title = when (reason) {
+            BlockReason.LIMIT_REACHED -> "Daily limit reached"
+            BlockReason.FOCUS_SESSION -> "Focus session active"
+            else -> "Uninstall locked"
+        }
+        val body = when (reason) {
+            BlockReason.LIMIT_REACHED -> "You've reached your daily limit for $targetName. You need to wait until tomorrow to open it again."
+            BlockReason.FOCUS_SESSION -> "$targetName is locked during your focus session. Stay focused until the timer finishes."
+            else -> "You've protected Still until tomorrow. You need to wait until tomorrow to uninstall or disable it."
         }
         return android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.VERTICAL

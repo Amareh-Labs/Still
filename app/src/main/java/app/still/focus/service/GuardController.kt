@@ -146,22 +146,29 @@ object GuardController {
         if (OverlayBlocker.isShowing()) return
 
         val repo = AppRepository.get(ctx)
+        val focus = repo.getActiveFocusState()
         val rules = repo.db.getAllRules()
-        if (rules.isEmpty()) return
+        if (rules.isEmpty() && !(focus.active && focus.packages.isNotEmpty())) return
 
         // Periodically reconcile with UsageStatsManager (every 30s) so real system totals never lag
         val nowElapsed = SystemClock.elapsedRealtime()
-        if (!repo.clock.isTamperWarningActive() && (nowElapsed - lastUsageStatsReconcileElapsed) > 30_000L) {
+        if (rules.isNotEmpty() && !repo.clock.isTamperWarningActive() && (nowElapsed - lastUsageStatsReconcileElapsed) > 30_000L) {
             lastUsageStatsReconcileElapsed = nowElapsed
             val dayKey = repo.clock.getCurrentDayKey()
             repo.reconcileWithUsageStats(dayKey, rules.map { it.packageName }.toSet())
         }
 
         val guardedSet = rules.map { it.packageName }.toSet()
+        val focusSet = if (focus.active) focus.packages else emptySet()
 
         // 1. Check all visible application windows (catches split-screen, floating windows, PiP!)
         val visiblePkgs = accessibilityRef?.getVisibleAppPackages() ?: emptySet()
         for (pkg in visiblePkgs) {
+            if (pkg in focusSet && pkg != ctx.packageName) {
+                commitAndClearSession(ctx)
+                enforceBlock(ctx, pkg, resolveAppName(ctx, pkg), BlockReason.FOCUS_SESSION, incrementAttempt = false)
+                return
+            }
             if (pkg in guardedSet) {
                 val item = repo.getGuardedAppItem(pkg) ?: continue
                 if (item.isLocked) {
@@ -186,6 +193,11 @@ object GuardController {
         // inspect recent UsageStats events AND update ongoing usage!
         if (visiblePkgs.isEmpty()) {
             val topPkg = queryMostRecentForegroundPackage(ctx)
+            if (topPkg != null && topPkg in focusSet && topPkg != ctx.packageName) {
+                commitAndClearSession(ctx)
+                enforceBlock(ctx, topPkg, resolveAppName(ctx, topPkg), BlockReason.FOCUS_SESSION, incrementAttempt = false)
+                return
+            }
             if (topPkg != null && topPkg in guardedSet) {
                 val item = repo.getGuardedAppItem(topPkg) ?: return
                 if (item.isLocked) {
@@ -198,6 +210,16 @@ object GuardController {
                 commitAndClearSession(ctx)
             }
         }
+    }
+
+    private fun resolveAppName(ctx: Context, packageName: String): String {
+        val repo = AppRepository.get(ctx)
+        repo.db.getRule(packageName)?.appName?.let { return it }
+        return runCatching {
+            val pm = ctx.packageManager
+            val info = pm.getApplicationInfo(packageName, 0)
+            pm.getApplicationLabel(info).toString()
+        }.getOrDefault(packageName)
     }
 
     private fun queryMostRecentForegroundPackage(ctx: Context): String? {
@@ -235,6 +257,12 @@ object GuardController {
         }
 
         val repo = AppRepository.get(ctx)
+        if (repo.isBlockedByFocus(packageName)) {
+            commitAndClearSession(ctx)
+            enforceBlock(ctx, packageName, resolveAppName(ctx, packageName), BlockReason.FOCUS_SESSION, incrementAttempt = false)
+            return
+        }
+
         val item = repo.getGuardedAppItem(packageName)
 
         if (item == null) {
@@ -261,6 +289,12 @@ object GuardController {
         val ctx = context.applicationContext
         if (OverlayBlocker.isShowing()) return
         val repo = AppRepository.get(ctx)
+        if (repo.isBlockedByFocus(packageName)) {
+            commitAndClearSession(ctx)
+            enforceBlock(ctx, packageName, resolveAppName(ctx, packageName), BlockReason.FOCUS_SESSION, incrementAttempt = false)
+            return
+        }
+
         val item = repo.getGuardedAppItem(packageName) ?: return
         if (item.isLocked) {
             commitAndClearSession(ctx)

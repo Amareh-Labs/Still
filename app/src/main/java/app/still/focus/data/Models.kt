@@ -81,8 +81,18 @@ data class ShieldState(
 
 enum class BlockReason {
     LIMIT_REACHED,
+    FOCUS_SESSION,
     TAMPER_APP_INFO,
     TAMPER_DEVICE_ADMIN,
     TAMPER_ACCESSIBILITY,
     TAMPER_DATE_TIME
 }
+
+data class FocusSessionState(
+    val active: Boolean,
+    val label: String,
+    val totalMs: Long,
+    val remainingMs: Long,
+    val strictLock: Boolean,
+    val packages: Set<String>
+)

@@ -135,6 +135,22 @@ class LockActivity : AppCompatActivity() {
             val attempts = item?.blockedAttempts ?: 1
             b.txtAttemptFooter.visibility = View.VISIBLE
             b.txtAttemptFooter.text = "Attempt #$attempts today"
+        } else if (reason == BlockReason.FOCUS_SESSION) {
+            val focus = repo.getActiveFocusState()
+            b.imgBlockedApp.setImageDrawable(AppIconCache.getIcon(this, targetPkg))
+            b.txtBlockedHeadline.text = "Focus session active"
+            b.txtBlockedSubtitle.text =
+                "$targetName is locked during your ${focus.label} session. Stay focused until the timer finishes."
+            b.txtCountdownLabel.text = "SESSION ENDS IN"
+            b.btnEmergencyPass.visibility = View.GONE
+            b.txtPassStatusBadge.text = if (focus.strictLock) {
+                "Strict lock active · No emergency pass"
+            } else {
+                "No emergency pass during focus"
+            }
+            b.txtPassStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.night_sage))
+            b.txtAttemptFooter.visibility = View.VISIBLE
+            b.txtAttemptFooter.text = "${focus.label} · ${focus.packages.size} apps locked"
         } else {
             // Exact same calm editorial layout & rhythm as the daily-limit-reached message
             b.imgBlockedApp.setImageDrawable(AppIconCache.getIcon(this, packageName))
@@ -182,10 +198,10 @@ class LockActivity : AppCompatActivity() {
     private fun updateCountdown() {
         val repo = AppRepository.get(this)
         val state = repo.getShieldState()
-        val ms = if (reason != BlockReason.LIMIT_REACHED && state.coolOffActive) {
-            state.coolOffRemainingMs
-        } else {
-            repo.clock.getMsUntilNextReset()
+        val ms = when {
+            reason == BlockReason.FOCUS_SESSION -> repo.getActiveFocusState().remainingMs
+            reason != BlockReason.LIMIT_REACHED && state.coolOffActive -> state.coolOffRemainingMs
+            else -> repo.clock.getMsUntilNextReset()
         }
         b.txtCountdownValue.text = TimeFormat.msLongCountdown(ms)
     }

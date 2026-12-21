@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/bg_card_ripple"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="10dp">
+
+    <FrameLayout
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:background="@drawable/bg_icon_frame"
+        android:padding="5dp">
+
+        <ImageView
+            android:id="@+id/imgPickIcon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="App icon" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/txtPickName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:text="Instagram"
+            android:textColor="@color/ink_primary"
+            android:textSize="14.5sp" />
+
+        <TextView
+            android:id="@+id/txtPickCat"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif"
+            android:text="Social"
+            android:textColor="@color/ink_tertiary"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/checkCircle"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:background="@drawable/bg_muted_box">
+
+        <ImageView
+            android:id="@+id/imgPickCheck"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_gravity="center"
+            android:contentDescription="Selected"
+            android:src="@drawable/ic_check"
+            android:visibility="invisible"
+            app:tint="@color/ink_on_accent" />
+    </FrameLayout>
+
+</LinearLayout>

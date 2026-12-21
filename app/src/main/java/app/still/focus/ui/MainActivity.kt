@@ -31,7 +31,9 @@ class MainActivity : AppCompatActivity() {
         app.still.focus.service.GuardController.attachContext(this)
 
         if (savedInstanceState == null) {
-            showTab(R.id.nav_today)
+            val startTab = intent.getIntExtra(EXTRA_START_TAB, R.id.nav_today)
+            b.bottomNav.selectedItemId = startTab
+            showTab(startTab)
         } else {
             currentTabId = savedInstanceState.getInt(KEY_TAB, R.id.nav_today)
         }
@@ -41,6 +43,14 @@ class MainActivity : AppCompatActivity() {
                 showTab(item.itemId)
             }
             true
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val tab = intent.getIntExtra(EXTRA_START_TAB, -1)
+        if (tab != -1 && ::b.isInitialized) {
+            b.bottomNav.selectedItemId = tab
         }
     }
 
@@ -58,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private fun showTab(tabId: Int) {
         currentTabId = tabId
         val fragment: Fragment = when (tabId) {
+            R.id.nav_focus -> FocusFragment()
             R.id.nav_apps -> AppsFragment()
             R.id.nav_shield -> ShieldFragment()
             else -> TodayFragment()
@@ -70,5 +81,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val KEY_TAB = "active_tab"
+        const val EXTRA_START_TAB = "start_tab"
     }
 }
