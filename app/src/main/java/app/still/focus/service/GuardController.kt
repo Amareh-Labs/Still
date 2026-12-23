@@ -387,8 +387,12 @@ object GuardController {
             repo.incrementProtectionAttempt()
         }
 
-        // 1. Push the locked app or tamper settings screen out to Home quietly behind our message
-        accessibilityRef?.performHomeAction()
+        // 1. For Settings/Force Stop tamper dialogs, press BACK first to dismiss any modal dialog, then HOME
+        if (reason != BlockReason.LIMIT_REACHED && reason != BlockReason.FOCUS_SESSION) {
+            accessibilityRef?.performBackThenHome()
+        } else {
+            accessibilityRef?.performHomeAction()
+        }
 
         // 2. Show full interactive overlay; if WindowManager fails on any OEM, fall back to LockActivity!
         val launchFallback = {

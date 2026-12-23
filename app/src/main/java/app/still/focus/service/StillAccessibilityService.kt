@@ -25,6 +25,7 @@ class StillAccessibilityService : AccessibilityService() {
 
     private var lastReportedPackage: String? = null
     private var lastContentCheckElapsed: Long = 0L
+    private var lastTamperCandidateElapsed: Long = 0L
     private var receiverRegistered = false
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -44,13 +45,22 @@ class StillAccessibilityService : AccessibilityService() {
         "com.android.settings",
         "com.google.android.settings",
         "com.samsung.android.settings",
-        "com.miui.securitycenter",
         "com.samsung.android.lool",
+        "com.miui.securitycenter",
+        "com.miui.appmanager",
+        "com.miui.cleanmaster",
         "com.google.android.packageinstaller",
         "com.android.packageinstaller",
         "com.coloros.safecenter",
+        "com.coloros.settings",
+        "com.oplus.safecenter",
+        "com.oneplus.settings",
+        "com.oppo.settings",
         "com.vivo.permissionmanager",
-        "com.huawei.systemmanager"
+        "com.vivo.settings",
+        "com.huawei.systemmanager",
+        "com.huawei.settings",
+        "com.hihonor.systemmanager"
     )
 
     private val ignorePackages = setOf(
@@ -134,18 +144,16 @@ class StillAccessibilityService : AccessibilityService() {
             ) {
                 val now = SystemClock.elapsedRealtime()
                 if (pkg in settingsPackages) {
-                    if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                        val tamperReason = checkTamperAttempt(pkg, event.className?.toString() ?: "")
-                        if (tamperReason != null) {
-                            GuardController.enforceBlock(
-                                context = this,
-                                targetPackage = pkg,
-                                targetAppName = "Still Shield",
-                                reason = tamperReason,
-                                incrementAttempt = false
-                            )
-                            return
-                        }
+                    val tamperReason = checkTamperAttempt(pkg, event.className?.toString() ?: "")
+                    if (tamperReason != null) {
+                        GuardController.enforceBlock(
+                            context = this,
+                            targetPackage = pkg,
+                            targetAppName = "Still Shield",
+                            reason = tamperReason,
+                            incrementAttempt = false
+                        )
+                        return
                     }
                 } else if (pkg != packageName && (now - lastContentCheckElapsed) > 300L) {
                     lastContentCheckElapsed = now
@@ -173,6 +181,11 @@ class StillAccessibilityService : AccessibilityService() {
     }
 
     fun performHomeAction(): Boolean {
+        return runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }.getOrDefault(false)
+    }
+
+    fun performBackThenHome(): Boolean {
+        runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
         return runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }.getOrDefault(false)
     }
 
@@ -255,52 +268,125 @@ class StillAccessibilityService : AccessibilityService() {
         val text = textBag.toString().lowercase()
         if (text.isBlank()) return null
 
-        if (state.blockDateTime &&
-            (text.contains("set time automatically") ||
-                text.contains("automatic date & time") ||
-                text.contains("use network-provided time") ||
-                text.contains("date and time") && text.contains("time zone"))
+        // 1. Date & Time settings (English & Persian)
+        if (state.blockDateTime && (
+                text.contains("set time automatically") ||
+                    text.contains("automatic date & time") ||
+                    text.contains("use network-provided time") ||
+                    (text.contains("date and time") && text.contains("time zone")) ||
+                    (text.contains("تاریخ و زمان") && (text.contains("خودکار") || text.contains("منطقه زمانی")))
+                )
         ) {
             return BlockReason.TAMPER_DATE_TIME
         }
 
+        // 2. Immediate catch for Force Stop confirmation dialog (even if app name scrolled off!)
+        val isForceStopConfirm =
+            text.contains("if you force stop") ||
+                text.contains("force stop?") ||
+                text.contains("may misbehave") ||
+                text.contains("اگر برنامه را") && text.contains("توقف") ||
+                text.contains("ممکن است دچار اختلال") ||
+                (text.contains("توقف اجباری") && (text.contains("لغو") || text.contains("تأیید") || text.contains("تایید") || text.contains("باشه")))
+
+        val hasActionKeyword =
+            text.contains("force stop") ||
+                text.contains("uninstall") ||
+                text.contains("clear data") ||
+                text.contains("clear storage") ||
+                text.contains("deactivate") ||
+                text.contains("disable") ||
+                text.contains("device admin") ||
+                text.contains("accessibility") ||
+                text.contains("توقف اجباری") ||
+                text.contains("بستن اجباری") ||
+                text.contains("حذف نصب") ||
+                text.contains("لغو نصب") ||
+                text.contains("پاک کردن داده") ||
+                text.contains("پاک کردن حافظه") ||
+                text.contains("غیرفعال") ||
+                text.contains("مدیر دستگاه") ||
+                text.contains("سرپرست دستگاه") ||
+                text.contains("دسترس‌پذیری") ||
+                text.contains("قابلیت دسترسی")
+
         val mentionsStill = text.contains("still focus") ||
             text.contains("still guard") ||
             text.contains("app.still.focus") ||
-            (text.contains("still") && (
+            (text.contains("still") && hasActionKeyword)
+
+        if (!mentionsStill && !isForceStopConfirm) return null
+
+        // If a generic Force Stop dialog popped up, only block when we recently saw Still in App Info
+        if (!mentionsStill && isForceStopConfirm) {
+            return if (lastTamperCandidateElapsed > 0L && (SystemClock.elapsedRealtime() - lastTamperCandidateElapsed) < 15_000L) {
+                BlockReason.TAMPER_APP_INFO
+            } else {
+                null
+            }
+        }
+
+        // Remember we saw Still in a sensitive Settings screen so a following Force Stop dialog is caught too
+        lastTamperCandidateElapsed = SystemClock.elapsedRealtime()
+
+        // 3. Package installer uninstall dialog (EN & FA)
+        if (pkg.contains("packageinstaller") && (
                 text.contains("uninstall") ||
-                    text.contains("force stop") ||
-                    text.contains("deactivate") ||
-                    text.contains("clear storage") ||
-                    text.contains("clear data") ||
-                    text.contains("device admin") ||
-                    text.contains("accessibility")
-                ))
-
-        if (!mentionsStill) return null
-
-        if (pkg.contains("packageinstaller") &&
-            (text.contains("uninstall") || text.contains("delete") || text.contains("remove"))
+                    text.contains("delete") ||
+                    text.contains("remove") ||
+                    text.contains("حذف") ||
+                    text.contains("لغو نصب")
+                )
         ) {
             return BlockReason.TAMPER_APP_INFO
         }
 
+        // 4. Device Admin deactivation screen (EN & FA)
         if (lowerClass.contains("deviceadmin") ||
             (text.contains("device admin") && text.contains("deactivate")) ||
-            (text.contains("still") && text.contains("deactivate this device admin"))
+            (text.contains("still") && text.contains("deactivate this device admin")) ||
+            ((text.contains("مدیر دستگاه") || text.contains("سرپرست دستگاه")) && text.contains("غیرفعال"))
         ) {
             return BlockReason.TAMPER_DEVICE_ADMIN
         }
 
+        // 5. Accessibility disable toggle for Still (EN & FA)
         if (lowerClass.contains("accessibility") ||
             (text.contains("use still") && (text.contains("stop") || text.contains("turn off") || text.contains("shortcut"))) ||
-            (text.contains("still guard") && text.contains("accessibility"))
+            (text.contains("still guard") && (text.contains("accessibility") || text.contains("دسترس‌پذیری") || text.contains("قابلیت دسترسی") || text.contains("خاموش")))
         ) {
             return BlockReason.TAMPER_ACCESSIBILITY
         }
 
-        if ((text.contains("app info") || lowerClass.contains("installedappdetails") || lowerClass.contains("spaactivity")) &&
-            (text.contains("uninstall") || text.contains("force stop") || text.contains("clear storage") || text.contains("clear data"))
+        // 6. Still's App Info / Force Stop / Clear Data / Uninstall (MIUI ApplicationsDetailsActivity, Samsung, Pixel, EN & FA!)
+        val isAppInfoScreen =
+            text.contains("app info") ||
+                text.contains("application info") ||
+                text.contains("اطلاعات برنامه") ||
+                text.contains("مشخصات برنامه") ||
+                lowerClass.contains("installedappdetails") ||
+                lowerClass.contains("applicationsdetailsactivity") ||
+                lowerClass.contains("appdetails") ||
+                lowerClass.contains("appinfo") ||
+                lowerClass.contains("spaactivity") ||
+                lowerClass.contains("forcestop")
+
+        val hasDangerControl =
+            text.contains("force stop") ||
+                text.contains("uninstall") ||
+                text.contains("clear storage") ||
+                text.contains("clear data") ||
+                text.contains("توقف اجباری") ||
+                text.contains("بستن اجباری") ||
+                text.contains("حذف نصب") ||
+                text.contains("لغو نصب") ||
+                text.contains("پاک کردن داده") ||
+                text.contains("پاک کردن حافظه") ||
+                text.contains("حذف داده")
+
+        if ((isAppInfoScreen && hasDangerControl) ||
+            (text.contains("force stop") && text.contains("uninstall")) ||
+            (text.contains("توقف اجباری") && (text.contains("حذف") || text.contains("لغو نصب")))
         ) {
             return BlockReason.TAMPER_APP_INFO
         }

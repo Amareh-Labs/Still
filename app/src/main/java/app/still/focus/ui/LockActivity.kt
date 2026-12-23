@@ -159,9 +159,9 @@ class LockActivity : AppCompatActivity() {
             when (reason) {
                 BlockReason.TAMPER_APP_INFO,
                 BlockReason.TAMPER_DEVICE_ADMIN -> {
-                    b.txtBlockedHeadline.text = "Uninstall locked"
+                    b.txtBlockedHeadline.text = "Protection locked"
                     b.txtBlockedSubtitle.text =
-                        "You've protected Still until tomorrow ($resetLabel). You need to wait until tomorrow to uninstall or disable it."
+                        "You've protected Still until tomorrow ($resetLabel). You need to wait until tomorrow to uninstall, force stop, or disable it."
                 }
                 BlockReason.TAMPER_ACCESSIBILITY -> {
                     b.txtBlockedHeadline.text = "Guard service locked"
